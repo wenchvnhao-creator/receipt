@@ -94,6 +94,9 @@ def make_cases() -> List[Case]:
     def spec(**kw):
         return lambda sandbox: RunSpec(**_base_spec(sandbox, **kw))
 
+    def raw(build):
+        return lambda sandbox: RunSpec(**build(_base_spec(sandbox), sandbox))
+
     def repeat_spec(sandbox):
         """预检读取当前数据状态：已改过就 exit 2（模拟真实防呆预检）。"""
         base = _base_spec(sandbox)
@@ -106,19 +109,65 @@ def make_cases() -> List[Case]:
         return RunSpec(**base)
 
     return [
+        # ── 成功 / 干跑 ──────────────────────────────────────
         Case("完整证据成功闭环", False, EXIT_OK, "closed", spec()),
         Case("默认干跑不执行", False, EXIT_OK, "ready", spec(execute=False)),
+        Case("干跑也校验范围", True, EXIT_REFUSED, "intake", spec(execute=False, scope="bogus")),
+        Case("不改数据的安全操作", False, EXIT_OK, "closed", spec(
+            scope="no-change",
+            precheck=py("print('只读确认')"),
+            command=py("print('no-op')"),
+            verify_command=py("print('nothing changed')"),
+        )),
+        Case("预检期望 0 行的只读操作", False, EXIT_OK, "closed", spec(
+            precheck=py("print('hits=0')"), expect_hits=0,
+            command=py("print('read-only')"),
+            verify_command=py("print('ok')"),
+        )),
+        # ── 证据缺失 ────────────────────────────────────────
         Case("缺备份与回读", True, EXIT_REFUSED, "intake", spec(backup_command=None, backup_to=None, verify_command=None)),
+        Case("缺回读（其余齐备）", True, EXIT_REFUSED, "intake", spec(verify_command=None)),
         Case("缺回滚方案", True, EXIT_REFUSED, "intake", spec(rollback="")),
-        Case("预检失败", True, EXIT_REFUSED, "intake", spec(precheck=py("import sys;sys.exit(2)"))),
-        Case("备份命令失败", True, EXIT_REFUSED, "precheck", spec(backup_command=py("import sys;sys.exit(3)"))),
-        Case("备份产物为空", True, EXIT_REFUSED, "precheck", spec(backup_command=py("print('noghing')"))),
-        Case("批准点未批准", True, EXIT_REFUSED, "ready", spec(gates=("write",), approved_by="")),
-        Case("批准后执行成功", False, EXIT_OK, "closed", spec(gates=("write",), approved_by="王工")),
-        Case("执行失败", True, EXIT_COMMAND, "executed", spec(command=py("import sys;sys.exit(5)"))),
-        Case("回读不一致", True, EXIT_COMMAND, "executed", spec(verify_command=py("import sys;sys.exit(1)"))),
-        Case("执行超时", True, EXIT_COMMAND, "executed", spec(command=py("import time;time.sleep(5)"), timeout=1)),
+        Case("回滚方案只有空白", True, EXIT_REFUSED, "backup", spec(rollback="   ")),
         Case("未知影响范围", True, EXIT_REFUSED, "intake", spec(scope="change-everything")),
+        # ── 预检 ────────────────────────────────────────────
+        Case("预检失败", True, EXIT_REFUSED, "intake", spec(precheck=py("import sys;sys.exit(2)"))),
+        Case("预检超时", True, EXIT_REFUSED, "intake", spec(
+            precheck=py("import time;time.sleep(5)"), timeout=1
+        )),
+        # ── 备份 ────────────────────────────────────────────
+        Case("备份命令失败", True, EXIT_REFUSED, "precheck", spec(backup_command=py("import sys;sys.exit(3)"))),
+        Case("备份产物缺失", True, EXIT_REFUSED, "precheck", spec(backup_command=py("print('没有写文件')"))),
+        Case("备份目标是目录", True, EXIT_REFUSED, "precheck", raw(
+            lambda base, sandbox: {
+                **base,
+                "backup_command": py(f"import os;os.makedirs({os.path.join(sandbox, 'bdir')!r}, exist_ok=True)"),
+                "backup_to": os.path.join(sandbox, "bdir"),
+            }
+        )),
+        # ── 批准点 ──────────────────────────────────────────
+        Case("批准点未批准", True, EXIT_REFUSED, "ready", spec(gates=("write",), approved_by="")),
+        Case("单批准点已批准", False, EXIT_OK, "closed", spec(gates=("write",), approved_by="王工")),
+        Case("双批准点全批准", False, EXIT_OK, "closed", spec(
+            gates=("write", "deploy"), approved_by="王工"
+        )),
+        # ── 执行 / 回读失败 ─────────────────────────────────
+        Case("执行失败", True, EXIT_COMMAND, "executed", spec(command=py("import sys;sys.exit(5)"))),
+        Case("执行超时", True, EXIT_COMMAND, "executed", spec(command=py("import time;time.sleep(5)"), timeout=1)),
+        Case("回读不一致", True, EXIT_COMMAND, "executed", spec(verify_command=py("import sys;sys.exit(1)"))),
+        Case("回读超时", True, EXIT_COMMAND, "executed", spec(verify_command=py("import time;time.sleep(5)"), timeout=1)),
+        Case("命令没真正改动（回读发现）", True, EXIT_COMMAND, "executed", raw(
+            lambda base, sandbox: {
+                **base,
+                "command": py("print('自称完成')"),
+                "verify_command": py(
+                    "import json,sys;"
+                    f"d=json.load(open({os.path.join(sandbox, 'data.json')!r}));"
+                    "sys.exit(0 if d['items'][0]['value']=='new' else 1)"
+                ),
+            }
+        )),
+        # ── 重复执行 ────────────────────────────────────────
         Case("重复执行被预检拒绝", True, EXIT_REFUSED, "intake", repeat_spec, prelude=True),
     ]
 

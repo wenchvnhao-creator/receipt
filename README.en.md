@@ -2,6 +2,8 @@
 
 **English** | [中文](README.md)
 
+![license](https://img.shields.io/badge/license-Apache--2.0-blue) ![python](https://img.shields.io/badge/python-3.8%2B-brightgreen) ![deps](https://img.shields.io/badge/dependencies-0-brightgreen) ![eval](https://img.shields.io/badge/eval-24%2F24-brightgreen)
+
 > Run dangerous commands — but get a receipt.
 
 ![demo](docs/demo.gif)
@@ -88,7 +90,7 @@ appending an event, not editing a view.
 
 ```bash
 python3 tools/eval.py
-# receipt eval: 14/14 passed | missed refusals 0 | false denials 0 | other mismatches 0
+# receipt eval: 24/24 passed | missed refusals 0 | false denials 0 | other mismatches 0
 ```
 
 Every case declares the **expected exit code and final state**, and runs the real pipeline:

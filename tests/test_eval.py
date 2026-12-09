@@ -29,7 +29,7 @@ class EvalTests(unittest.TestCase):
     def test_all_cases_pass(self):
         result = run()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("14/14 通过", result.stdout)
+        self.assertIn("24/24 通过", result.stdout)
         self.assertIn("漏拦 0", result.stdout)
         self.assertIn("误拦 0", result.stdout)
 
@@ -37,8 +37,8 @@ class EvalTests(unittest.TestCase):
         result = run("--json")
         self.assertEqual(result.returncode, 0)
         payload = json.loads(result.stdout)
-        self.assertEqual(payload["total"], 14)
-        self.assertEqual(payload["passed"], 14)
+        self.assertEqual(payload["total"], 24)
+        self.assertEqual(payload["passed"], 24)
         self.assertEqual(payload["missed_refusal"], 0)
         self.assertEqual(payload["false_denial"], 0)
 
@@ -50,7 +50,7 @@ class EvalTests(unittest.TestCase):
             with open(out, encoding="utf-8") as handle:
                 text = handle.read()
             self.assertIn("| # | 用例 |", text)
-            self.assertIn("14/14", text)
+            self.assertIn("24/24", text)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,8 @@
 
 [English](README.en.md) | **中文**
 
+![license](https://img.shields.io/badge/license-Apache--2.0-blue) ![python](https://img.shields.io/badge/python-3.8%2B-brightgreen) ![deps](https://img.shields.io/badge/dependencies-0-brightgreen) ![eval](https://img.shields.io/badge/eval-24%2F24-brightgreen)
+
 > 危险命令照跑，但要留下回执。
 
 ![demo](docs/demo.gif)
@@ -79,8 +81,8 @@ receipt 做的是另一件事：**真正把变更跑完，并带证据回来**�
 ## 可验证性：自带评测，不只是测试
 
 ```bash
-python3 tools/eval.py                 # 14 个合成用例
-# receipt 评测：14/14 通过｜漏拦 0｜误拦 0｜其它不符 0｜总耗时 ~2.7s
+python3 tools/eval.py                 # 24 个合成用例
+# receipt 评测：24/24 通过｜漏拦 0｜误拦 0｜其它不符 0｜总耗时 ~2.7s
 ```
 
 每个用例都声明**期望的退出码 + 最终状态**，跑的是真实 pipeline：

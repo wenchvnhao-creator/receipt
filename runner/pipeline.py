@@ -167,11 +167,11 @@ def run(
     if not result.ok:
         note(f"备份失败：exit={result.exit_code} 超时={result.timed_out}")
         return finish(EXIT_REFUSED, "备份命令失败，已中止，未执行任何变更", conclusion="备份失败，未执行")
-    if not os.path.exists(backup_path) or os.path.getsize(backup_path) == 0:
-        note(f"备份产物缺失或为空：{backup_path}")
+    if not os.path.isfile(backup_path) or os.path.getsize(backup_path) == 0:
+        note(f"备份产物不是文件或为空：{backup_path}")
         return finish(
             EXIT_REFUSED,
-            f"备份未成功：{backup_path} 不存在或为空；备份未成不得执行",
+            f"备份未成功：{backup_path} 不是普通文件或为空；备份未成不得执行",
             conclusion="备份未成功，未执行",
         )
 
