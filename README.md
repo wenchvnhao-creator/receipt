@@ -2,6 +2,10 @@
 
 > 危险命令照跑，但要留下回执。
 
+![demo](docs/demo.gif)
+
+<p align="center"><sub>真实命令输出：拒绝 → 干跑 → 执行 → 台账（横屏 10 秒，已 <code>pip install</code> 后使用 <code>receipt</code> 命令）</sub></p>
+
 给「会改东西」的命令加四道保险：**预检 → 备份 → 执行 → 回读**。
 没有备份不执行，没有回读不算完成。跑完产出一份 Markdown 回执，底部直接带一行台账。
 
@@ -19,6 +23,8 @@ python3 cli.py run \
 ```
 
 有批准点时加 `--gate write --approved-by 王工`，否则停在待执行。
+
+> English quick start: `pip install -e . && receipt run --intent "normalize data" --precheck "..." --backup "..." --backup-to ... --verify "..." --rollback "..." --scope record-only -- ./migrate.py` — dry-run by default; add `--execute` to run. Exit codes: 0 ok / 1 refused / 2 env / 3 command failed.
 
 ## 它防住什么
 

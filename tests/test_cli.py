@@ -439,6 +439,11 @@ class CliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("缺少必要证据", result.stderr)
 
+    def test_version_flag(self):
+        result = run("--version")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("receipt 0.3.4", result.stdout)
+
     def test_bad_config_exits_two(self):
         broken = os.path.join(self.tmp.name, "broken.json")
         with open(broken, "w", encoding="utf-8") as handle:

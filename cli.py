@@ -25,6 +25,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
 
 from adapters import AdapterError, convert as convert_mod  # noqa: E402
+from core import __version__  # noqa: E402
 from core import classifier  # noqa: E402
 from core import gate as gate_mod  # noqa: E402
 from core import parser as parser_mod  # noqa: E402
@@ -930,6 +931,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="危险命令照跑，但要留下回执：预检 → 备份 → 执行 → 回读，缺证据即拒绝。",
         epilog="退出码：0 成功 / 1 业务拒绝 / 2 配置或事实源错误",
     )
+    parser.add_argument("--version", action="version", version=f"receipt {__version__}")
     # 顶层一份、子命令一份：子命令用 SUPPRESS，避免把前置的 --config 重置成 None
     parser.add_argument("--config", help="配置文件路径（默认 config/default.zh-CN.json）")
     parser.add_argument("--store", help="事实源 JSONL 路径（默认 data/tickets.jsonl）")
