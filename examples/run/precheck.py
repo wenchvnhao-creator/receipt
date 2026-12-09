@@ -12,6 +12,7 @@ def main(path: str) -> int:
         data = json.load(handle)
     dirty = [item for item in data["items"] if " " in str(item.get("name", ""))]
     print(f"待规范化 {len(dirty)} 条：{[item['id'] for item in dirty]}")
+    print(f"hits={len(dirty)}")  # 机器可读约定：声明 --expect-hits 后必须与此值相等
     return 0 if len(dirty) == 1 else 1
 
 

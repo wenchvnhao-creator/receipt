@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import os
+import re
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from receipt_kit.core import gate as gate_mod
@@ -31,6 +32,25 @@ from receipt_kit.runner.types import (
 )
 
 
+_HITS_PATTERN = re.compile(r"^\s*hits\s*=\s*(\d+)\s*$", re.MULTILINE)
+
+
+def _read_hits(result: Any) -> Optional[int]:
+    """从预检的完整 stdout 里读最后一行 `hits=N`（日志文件优先，回退到截断摘要）。"""
+    text = ""
+    path = getattr(result, "stdout_path", "") or ""
+    if path and os.path.isfile(path):
+        try:
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                text = handle.read()
+        except OSError:
+            text = ""
+    if not text:
+        text = getattr(result, "stdout_excerpt", "") or ""
+    matches = _HITS_PATTERN.findall(text)
+    return int(matches[-1]) if matches else None
+
+
 def _intent_text(spec: RunSpec) -> str:
     return f"{spec.intent}\n$ {' '.join(spec.command)}".strip()
 
@@ -50,7 +70,13 @@ def run(
     receipt_path = os.path.join(receipt_dir, f"{ticket_id}.md")
 
     stages: List[Stage] = []
-    state: Dict[str, Any] = {"status": "intake", "sha": "", "size": 0}
+    state: Dict[str, Any] = {
+        "status": "intake",
+        "sha": "",
+        "size": 0,
+        "expected_hits": spec.expect_hits,
+        "observed_hits": None,
+    }
 
     def current() -> schema.Ticket:
         return schema.Ticket.from_events(ticket_id, events)
@@ -79,6 +105,8 @@ def run(
             finished_at=clock(),
             events_written=len(events),
             conclusion_label=conclusion,
+            expected_hits=state["expected_hits"],
+            observed_hits=state["observed_hits"],
         )
         try:
             with open(receipt_path, "w", encoding="utf-8") as handle:
@@ -139,9 +167,29 @@ def run(
                 f"预检未通过（exit {result.exit_code}），已中止，未执行任何变更",
                 conclusion="预检未通过，未执行",
             )
+        observed_hits: Optional[int] = None
+        if spec.expect_hits is not None:
+            observed_hits = _read_hits(result)
+            state["observed_hits"] = observed_hits
+            if observed_hits is None:
+                note("预检未按约定报告命中数（stdout 需输出一行 hits=N）")
+                return finish(
+                    EXIT_REFUSED,
+                    "预检未报告命中数（约定输出 hits=N）；无法确认范围，已中止，未执行任何变更",
+                    conclusion="预检未报告命中数，未执行",
+                )
+            if observed_hits != spec.expect_hits:
+                note(f"命中数与期望不符：实际 {observed_hits}，期望 {spec.expect_hits}")
+                return finish(
+                    EXIT_REFUSED,
+                    f"命中数与期望不符：实际 {observed_hits}，期望 {spec.expect_hits}；"
+                    "疑似范围过大或条件不对，已中止，未执行任何变更",
+                    conclusion="命中数与期望不符，未执行",
+                )
         evidence = {
             "read_scope": " ".join(spec.precheck),
             "expected_hits": spec.expect_hits if spec.expect_hits is not None else 0,
+            "observed_hits": observed_hits,
         }
     else:
         stages.append(Stage("precheck", "预检", skipped=True, note="未声明预检命令（建议提供）"))

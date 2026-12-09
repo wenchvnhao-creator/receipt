@@ -2,7 +2,7 @@
 
 [English](README.en.md) | **中文**
 
-![license](https://img.shields.io/badge/license-Apache--2.0-blue) ![python](https://img.shields.io/badge/python-3.8%2B-brightgreen) ![deps](https://img.shields.io/badge/dependencies-0-brightgreen) ![eval](https://img.shields.io/badge/eval-24%2F24-brightgreen)
+![license](https://img.shields.io/badge/license-Apache--2.0-blue) ![python](https://img.shields.io/badge/python-3.8%2B-brightgreen) ![deps](https://img.shields.io/badge/dependencies-0-brightgreen) ![eval](https://img.shields.io/badge/eval-26%2F26-brightgreen)
 
 > 危险命令照跑，但要留下回执。
 
@@ -63,7 +63,7 @@ receipt 做的是另一件事：**真正把变更跑完，并带证据回来**�
 
 | 阶段 | 门槛 | 不过会怎样 |
 |---|---|---|
-| 预检 | `--precheck` 退出码必须为 0 | 中止，连备份都不做 |
+| 预检 | `--precheck` 退出码必须为 0；声明 `--expect-hits` 时，stdout 必须输出 `hits=N` 且与期望相等 | 中止，连备份都不做 |
 | 备份 | `--backup-to` 指向的文件必须存在且非空 | 拒绝执行，主命令不启动 |
 | 批准 | 有 `--gate` 就必须给 `--approved-by` | 停在待执行 |
 | 回读 | `--verify` 必须给，且退出码为 0 | 不闭环，按回滚方案处理 |
@@ -81,8 +81,8 @@ receipt 做的是另一件事：**真正把变更跑完，并带证据回来**�
 ## 可验证性：自带评测，不只是测试
 
 ```bash
-python3 tools/eval.py                 # 24 个合成用例
-# receipt 评测：24/24 通过｜漏拦 0｜误拦 0｜其它不符 0｜总耗时 ~2.7s
+python3 tools/eval.py                 # 26 个合成用例
+# receipt 评测：26/26 通过｜漏拦 0｜误拦 0｜其它不符 0｜总耗时 ~2.7s
 ```
 
 每个用例都声明**期望的退出码 + 最终状态**，跑的是真实 pipeline：
@@ -298,6 +298,8 @@ python3 cli.py --config config/sample.cleaning.json config   # 家政保洁派�
 - 事实源是一个 JSONL 文件，**只追加**：没有 update、没有 delete。修正靠追加更正事件。
 - **写锁**：同机多进程追加通过旁路锁文件串行化（POSIX fcntl / Windows msvcrt），默认最多等 10 秒，超时报错而不是交错写入。
 - **哈希链**：每行带 `prev` 与 `h`，`integrity` 能发现被改动或删除的行（改一行、删一行都会报链断裂/哈希不符）。
+  诚实边界：没有外部锚点，**防误改/误删，不防蓄意重写**（对手可以把整条链重算一遍）。
+  对外举证时把 `receipt integrity --digest` 输出的链尾哈希与回执一起交给第三方留档。
 - **每次写入前自动备份**，写入后校验"行数 = 写前 + 1"，不一致立即报错并给出备份路径。
 - 时间戳一律带年份与时区（`2026-12-09T10:00:00+08:00`）；"月-日"格式会被直接拒绝——跨年统计出错的经典原因。
 - 核心层不联网、不碰数据库、不引第三方包；`tests/test_purity.py` 用 AST 扫描 import 来保证这条不被悄悄破坏。
@@ -329,7 +331,7 @@ src/receipt_kit/          安装后唯一的顶级包（不再污染 core / repo
 cli.py                    零安装入口（3 行 shim，保留 `python3 cli.py ...` 用法）
 config/                   口径配置：default.zh-CN.json、sample.cleaning.json、generic.zh-CN.json
 tools/                    发布前自检（客户标识 + PII）、合成语料评测（eval.py）、MANIFEST 生成
-tests/                    317 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出"
+tests/                    321 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出"
 examples/                 合成示例（状态机、聊天记录、危险操作、地址修改演练）
 quickstart.sh             一条命令跑通全链（无网络、无依赖）
 ```

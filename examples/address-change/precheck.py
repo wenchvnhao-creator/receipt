@@ -22,6 +22,7 @@ def main(db: str, scope: str) -> int:
         print(f"  {table}：命中 {len(hits)} 行（{hits}）")
     conn.close()
     print(f"合计命中 {total} 行，该档位期望 {expected} 行")
+    print(f"hits={total}")  # 机器可读约定：声明 --expect-hits 后必须与此值相等
     if total != expected:
         print("预检不符合预期：中止，不写库", file=sys.stderr)
         return 2

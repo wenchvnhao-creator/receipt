@@ -340,6 +340,9 @@ def cmd_integrity(args) -> int:
     if not problems:
         events = store.read_events()
         ok(f"事实源健康：{store.path}（{len(events)} 个事件）")
+        if getattr(args, "digest", False):
+            tail = events[-1].get("h", "") if events else ""
+            print(f"链尾哈希：{tail or '—'}（共 {len(events)} 个事件；可发给第三方留档）")
         return 0
     bad(f"事实源有 {len(problems)} 处问题：")
     for problem in problems:
@@ -1029,7 +1032,12 @@ def build_parser() -> argparse.ArgumentParser:
     sub = subparsers.add_parser("run", parents=[common], help="危险操作回执：预检→备份→执行→回读（默认干跑）")
     sub.add_argument("--intent", required=True, help="这次变更要做什么（写进回执与台账）")
     sub.add_argument("--precheck", help="只读预检命令（字符串，空格切分，不经 shell）")
-    sub.add_argument("--expect-hits", dest="expect_hits", type=int, help="预检期望命中数")
+    sub.add_argument(
+        "--expect-hits",
+        dest="expect_hits",
+        type=int,
+        help="预检期望命中数；声明后预检必须输出一行 hits=N，且实际值与它相等（否则拒绝执行）",
+    )
     sub.add_argument("--backup", help="备份命令")
     sub.add_argument("--backup-to", dest="backup_to", help="备份产物路径（必须存在且非空）")
     sub.add_argument("--verify", help="回读命令（exit 0 才算完成）")
@@ -1072,6 +1080,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.set_defaults(func=cmd_list)
 
     sub = subparsers.add_parser("integrity", parents=[common], help="校验事实源完整性")
+    sub.add_argument("--digest", action="store_true", help="额外打印链尾哈希（用于外部留档）")
     sub.set_defaults(func=cmd_integrity)
 
     sub = subparsers.add_parser("rollback", parents=[common], help="回滚到某个写前备份")

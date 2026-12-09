@@ -2,7 +2,7 @@
 
 **English** | [中文](README.md)
 
-![license](https://img.shields.io/badge/license-Apache--2.0-blue) ![python](https://img.shields.io/badge/python-3.8%2B-brightgreen) ![deps](https://img.shields.io/badge/dependencies-0-brightgreen) ![eval](https://img.shields.io/badge/eval-24%2F24-brightgreen)
+![license](https://img.shields.io/badge/license-Apache--2.0-blue) ![python](https://img.shields.io/badge/python-3.8%2B-brightgreen) ![deps](https://img.shields.io/badge/dependencies-0-brightgreen) ![eval](https://img.shields.io/badge/eval-26%2F26-brightgreen)
 
 > Run dangerous commands — but get a receipt.
 
@@ -67,7 +67,7 @@ the execution record attached to their ticket.
 
 | Stage | Gate | If it fails |
 |---|---|---|
-| Precheck | `--precheck` must exit 0 | Abort — not even a backup is taken |
+| Precheck | `--precheck` must exit 0; with `--expect-hits`, stdout must print `hits=N` equal to the expected count | Abort — not even a backup is taken |
 | Backup | `--backup-to` must exist and be non-empty | Refuse to execute; the command never starts |
 | Approval | Any `--gate` requires `--approved-by` | Stop at "ready" |
 | Verify | `--verify` is required and must exit 0 | Not closed; follow the rollback plan |
@@ -90,7 +90,7 @@ appending an event, not editing a view.
 
 ```bash
 python3 tools/eval.py
-# receipt eval: 24/24 passed | missed refusals 0 | false denials 0 | other mismatches 0
+# receipt eval: 26/26 passed | missed refusals 0 | false denials 0 | other mismatches 0
 ```
 
 Every case declares the **expected exit code and final state**, and runs the real pipeline:
@@ -197,6 +197,8 @@ python3 cli.py --config config/sample.cleaning.json config
 - The source of truth is a single append-only JSONL file: no update, no delete. Corrections are appended events.
 - **Write lock**: concurrent appends on the same machine are serialized through a sidecar lock file (POSIX fcntl / Windows msvcrt); default wait is 10s, then it fails rather than interleaving.
 - **Hash chain**: every line carries `prev` and `h`; `integrity` detects changed or deleted lines (any edit or removal breaks the chain).
+  Honest limit: there is no external anchor — it protects against accidental edits and deletions, **not against a deliberate rewrite** (an adversary can recompute the whole chain).
+  For external evidence, hand over the tail digest from `receipt integrity --digest` together with the receipt.
 - Every write is backed up first; after writing, the line count must be `before + 1`, otherwise it fails with the
   backup path so you can roll back.
 - Timestamps always carry a year and a timezone (`2026-12-09T10:00:00+08:00`); month-day formats are rejected —
@@ -232,7 +234,7 @@ src/receipt_kit/          the only top-level package installed (no `core` / `rep
 cli.py                    zero-install entry point (3-line shim; `python3 cli.py ...` still works)
 config/                   presets: default.zh-CN.json, sample.cleaning.json, generic.zh-CN.json
 tools/                    release check (private terms + PII), synthetic benchmark (eval.py), MANIFEST generator
-tests/                    317 tests, focused on "refuse when you must" and "catch when you must"
+tests/                    321 tests, focused on "refuse when you must" and "catch when you must"
 examples/                 synthetic demos (state machine, chat logs, risky operation, address-change drill)
 quickstart.sh             one command end-to-end, offline, no dependencies
 ```

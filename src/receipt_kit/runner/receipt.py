@@ -90,6 +90,12 @@ def render_receipt(
     else:
         lines.append(f"- 备份：{spec.backup_to or '未提供（已拒绝执行）'}")
     lines.append(f"- 预检：{' '.join(spec.precheck) if spec.precheck else '未执行'}")
+    if outcome.expected_hits is not None:
+        observed = outcome.observed_hits
+        lines.append(
+            f"- 预检命中：期望 {outcome.expected_hits} / 实际 {observed if observed is not None else '未报告'}"
+            "（声明 --expect-hits 后必须相等）"
+        )
     lines.append(f"- 回读：{' '.join(spec.verify_command) if spec.verify_command else '未提供'}")
     lines.append(f"- 回滚方案：{spec.rollback or '未提供'}")
     lines.append("")

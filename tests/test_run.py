@@ -111,6 +111,26 @@ class RunTests(unittest.TestCase):
         self.assertEqual(tos, ["precheck", "backup", "ready", "executed", "verified", "ledgered", "closed"])
         self.assertEqual(self.store.integrity(), [])
 
+    def test_hits_mismatch_is_refused(self):
+        outcome = pipeline.run(self.spec(expect_hits=2), self.cfg, self.store)
+        self.assertEqual(outcome.exit_code, EXIT_REFUSED)
+        self.assertEqual(outcome.status, "intake")
+        self.assertIn("命中数与期望不符", outcome.message)
+        self.assertEqual(outcome.observed_hits, 1)
+        self.assertFalse(os.path.exists(self.executed_marker))
+
+    def test_missing_hits_marker_is_refused(self):
+        outcome = pipeline.run(self.spec(precheck=py("print('预检通过')")), self.cfg, self.store)
+        self.assertEqual(outcome.exit_code, EXIT_REFUSED)
+        self.assertEqual(outcome.status, "intake")
+        self.assertIn("未报告命中数", outcome.message)
+        self.assertFalse(os.path.exists(self.executed_marker))
+
+    def test_success_receipt_shows_expected_and_observed_hits(self):
+        outcome = pipeline.run(self.spec(), self.cfg, self.store)
+        text = self.receipt_text(outcome)
+        self.assertIn("期望 1 / 实际 1", text)
+
     # ── 拒绝路径 ────────────────────────────────────────────
     def test_dry_run_does_not_execute(self):
         outcome = pipeline.run(self.spec(execute=False), self.cfg, self.store)

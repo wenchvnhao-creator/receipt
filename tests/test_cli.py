@@ -81,6 +81,15 @@ class CliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("未知工单类型", result.stderr)
 
+    def test_integrity_digest_prints_tail_hash(self):
+        run("new", "--store", self.store, "--config", CONFIG,
+            "--at", "2026-12-09T10:00:00+08:00",
+            "--kind", "inquiry", "--source", "phone", "--text", "合成样本")
+        result = run("integrity", "--store", self.store, "--config", CONFIG, "--digest")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("链尾哈希：", result.stdout)
+        self.assertIn("共 1 个事件", result.stdout)
+
     def test_integrity_on_empty_store(self):
         result = run("integrity", "--store", self.store)
         self.assertEqual(result.returncode, 0, result.stderr)

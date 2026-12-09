@@ -68,6 +68,8 @@ class RunOutcome:
     finished_at: str = ""
     events_written: int = 0
     conclusion_label: str = ""
+    expected_hits: Optional[int] = None
+    observed_hits: Optional[int] = None
 
     @property
     def conclusion(self) -> str:

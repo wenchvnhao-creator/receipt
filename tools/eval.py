@@ -105,6 +105,7 @@ def make_cases() -> List[Case]:
         base["precheck"] = py(
             "import json,sys;"
             f"d=json.load(open({data!r}));"
+            "print('hits=1');"
             "sys.exit(0 if d['items'][0]['value']=='old' else 2)"
         )
         return RunSpec(**base)
@@ -116,7 +117,7 @@ def make_cases() -> List[Case]:
         Case("干跑也校验范围", True, EXIT_REFUSED, "intake", spec(execute=False, scope="bogus")),
         Case("不改数据的安全操作", False, EXIT_OK, "closed", spec(
             scope="no-change",
-            precheck=py("print('只读确认')"),
+            precheck=py("print('只读确认');print('hits=0')"), expect_hits=0,
             command=py("print('no-op')"),
             verify_command=py("print('nothing changed')"),
         )),
@@ -136,6 +137,8 @@ def make_cases() -> List[Case]:
         Case("预检超时", True, EXIT_REFUSED, "intake", spec(
             precheck=py("import time;time.sleep(5)"), timeout=1
         )),
+        Case("命中数与期望不符", True, EXIT_REFUSED, "intake", spec(precheck=py("print('hits=3')"))),
+        Case("预检未报告命中数", True, EXIT_REFUSED, "intake", spec(precheck=py("print('ok')"))),
         # ── 备份 ────────────────────────────────────────────
         Case("备份命令失败", True, EXIT_REFUSED, "precheck", spec(backup_command=py("import sys;sys.exit(3)"))),
         Case("备份产物缺失", True, EXIT_REFUSED, "precheck", spec(backup_command=py("print('没有写文件')"))),
