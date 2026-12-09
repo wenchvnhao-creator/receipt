@@ -56,6 +56,17 @@ receipt --help
 
 （仓库名与 PyPI 占用未查；本地开发与内网分发已可用。）
 
+## 真实套路演练
+
+`examples/address-change/` 用全合成数据把真实运维的**套路 A（证书邮寄地址修改）**跑了一遍：
+两处地址（主档 + 报名快照）、三档范围、双保险 WHERE、解密回读、防呆预检、备份 CSV。
+三档范围各是一条 `run` 命令，另附「重复执行被拒」与「回读不一致不闭环」两个失败演示。
+
+```bash
+python3 examples/address-change/seed.py /tmp/demo.db --force
+# 然后照 examples/address-change/README.md 里的命令跑 A / B / C 三档
+```
+
 ## 它也能做服务台账
 
 同一套引擎把「聊天记录 → 工单 → 状态机 → 月报」也覆盖了：建档必须留原话、每步进入条件缺证据即拒绝、报告里每个数字能点回原始消息。
