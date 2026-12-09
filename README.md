@@ -97,6 +97,25 @@ python3 cli.py sla --id T-20261209-001
 时间戳支持三种格式：ISO（`2026-12-09 10:02`）、中文日期（`2026年12月9日 10:05`）、
 月-日（`12-09 10:20`，必须配 `--year`——缺年份的时间戳一律不接受）。
 
+## 月报与溯源（M3）
+
+```bash
+# 1. 生成月报：每个数字都带算法与事件出处，产物自带「数字出处」附录
+python3 cli.py report --month 2026-12 --out 月报.md
+
+# 2. 同一份事实源，三种视图，数字只算一次（所以不可能两版对不上）
+python3 cli.py report --format text
+python3 cli.py report --format json
+
+# 3. 把任一数字的出处展开到原始消息
+python3 cli.py trace --seq 3
+python3 cli.py trace --check     # 全量自检：每个事件都能回溯到工单与原始消息
+```
+
+- 指标表里的「出处」列是事件序号，附录逐条列出「事件 → 原始消息时间 → 原话摘录」。
+- 原话摘录在进报告前先脱敏（证件号/手机号自动遮蔽；姓名需 `--names` 名单）。
+- **生成后自动跑敏感门禁**：FAIL 就拒绝落盘、退出码 1——不会产出带敏感内容的"交付物"。
+
 ## 九态状态机
 
 ```
@@ -159,10 +178,11 @@ python3 cli.py --config config/sample.cleaning.json config   # 家政保洁派�
 core/           机制层：config / schema / store / gate / clock / errors
                 M1 新增 redact（脱敏后端）、verify（反向核查）
                 M2 新增 parser（聊天解析）、classifier（类型判定）、sla（时间指标）
-report/         产出层：scan（交付前敏感门禁），可依赖 core，core 不反向依赖
+                M3 新增 provenance（数字 → 事件 → 原始消息）
+report/         产出层：scan（交付前门禁）、render（Markdown/文本/JSON 多视图），可依赖 core
 cli.py          命令行入口：demo/new/advance/approve/show/list/integrity/rollback/redact/verify/scan
 config/         口径配置：default.zh-CN.json、sample.cleaning.json
-tests/          202 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出来"
+tests/          233 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出来"
 examples/demo/  demo 生成的沙箱（可随时删除）
 examples/chat/  合成聊天样例（draft/ingest 可直接用）
 docs/           决策记录、M0/M1 验收对照
@@ -175,7 +195,7 @@ docs/           决策记录、M0/M1 验收对照
 | M0 | 配置 + 状态机 + 事实源 + 批准点 + CLI | ✅ 已完成 |
 | M1 | 脱敏 + 反向核查 + 交付前扫描 | ✅ 已完成（最小兜底后端） |
 | M2 | 文本解析 + 类型判定 + 时间指标 | ✅ 已完成 |
-| M3 | 溯源链 + 渲染 | 未开始 |
+| M3 | 溯源链 + 渲染 | ✅ 已完成（Markdown/文本/JSON） |
 | M4 | 适配器 + 示例 + 文档 | 未开始 |
 
 设计方案上**不重造多格式脱敏**：已有成熟方案（可逆占位符气闸）负责"内容出不出去"，

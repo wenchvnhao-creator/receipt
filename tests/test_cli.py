@@ -235,6 +235,81 @@ class CliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("没有咨询时间", result.stderr)
 
+    def _ingest_sample(self):
+        chat = self._write(
+            "chat.md",
+            "[2026-12-09 10:02:11] 老师：考生 A 的视频顺序错了，麻烦改一下（准考证 KS-0001）\n"
+            "2026-12-09 10:05 运维：收到，马上处理\n",
+        )
+        result = run("ingest", "--in", chat, "--source", "wechat", "--store", self.store)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_report_generates_with_provenance(self):
+        self._ingest_sample()
+        out = os.path.join(self.tmp.name, "report.md")
+        result = run("report", "--store", self.store, "--out", out, "--month", "2026-12")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with open(out, encoding="utf-8") as handle:
+            content = handle.read()
+        self.assertIn("## 四、数字出处", content)
+        self.assertIn("原始消息", content)
+        self.assertIn("2026 年 12 月", content)
+        self.assertIn("工单总数", content)
+        # 生成的交付物必须自身能过门禁
+        self.assertEqual(run("scan", "--path", out).returncode, 0)
+
+    def test_report_text_and_json(self):
+        self._ingest_sample()
+        text = run("report", "--store", self.store, "--format", "text")
+        self.assertEqual(text.returncode, 0, text.stderr)
+        self.assertIn("工单总数：1", text.stdout)
+
+        payload = json.loads(run("report", "--store", self.store, "--format", "json").stdout)
+        self.assertEqual(payload["ticket_count"], 1)
+        self.assertTrue(payload["metrics"][0]["citations"])
+
+    def test_report_on_empty_store_is_refused(self):
+        result = run("report", "--store", self.store)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("还没有任何事件", result.stderr)
+
+    def test_report_refuses_when_scan_fails(self):
+        event = {
+            "v": 1,
+            "seq": 1,
+            "type": "opened",
+            "ticket": "T-1",
+            "at": "2026-12-09T10:00:00+08:00",
+            "data": {
+                "kind": "inquiry",
+                "source": "wechat",
+                "original_text": "-----BEGIN RSA PRIVATE KEY-----",
+            },
+        }
+        with open(self.store, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n")
+        out = os.path.join(self.tmp.name, "report.md")
+        result = run("report", "--store", self.store, "--out", out)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("未通过敏感扫描", result.stderr)
+        self.assertFalse(os.path.exists(out), "被拒绝时不应落盘")
+
+    def test_trace_seq_and_check(self):
+        self._ingest_sample()
+        traced = run("trace", "--store", self.store, "--seq", "1")
+        self.assertEqual(traced.returncode, 0, traced.stderr)
+        self.assertIn("原始消息时间", traced.stdout)
+
+        checked = run("trace", "--store", self.store, "--check")
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        self.assertIn("溯源自检通过", checked.stdout)
+
+    def test_trace_missing_seq_is_refused(self):
+        self._ingest_sample()
+        result = run("trace", "--store", self.store, "--seq", "99")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("没有序号 99", result.stderr)
+
     def test_bad_config_exits_two(self):
         broken = os.path.join(self.tmp.name, "broken.json")
         with open(broken, "w", encoding="utf-8") as handle:

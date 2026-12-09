@@ -100,6 +100,7 @@ class Config:
     timezone: str
     classify: Mapping[str, Any]
     sla: Mapping[str, Any]
+    report: Mapping[str, Any]
     raw: Mapping[str, Any]
 
     # ── 显示名 ───────────────────────────────────────────────
@@ -143,6 +144,15 @@ class Config:
 
     def known_gate(self, gate_id: str) -> bool:
         return gate_id in self.gates
+
+    # ── 报告口径（M3）──────────────────────────────────────
+    @property
+    def report_title(self) -> str:
+        return str(self.report.get("title") or "服务台账月报")
+
+    def metric_label(self, key: str, fallback: str) -> str:
+        labels = self.report.get("metricLabels") or {}
+        return str(labels.get(key) or fallback)
 
     # ── 解析与 SLA 口径（M2）────────────────────────────────
     @property
@@ -328,6 +338,30 @@ def _as_sla(data: Any) -> Dict[str, Any]:
     return out
 
 
+def _as_report(data: Any) -> Dict[str, Any]:
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise ConfigError("report 必须是对象")
+    out: Dict[str, Any] = {}
+    title = data.get("title")
+    if title is not None:
+        if not isinstance(title, str) or not title.strip():
+            raise ConfigError("report.title 必须是非空字符串")
+        out["title"] = title
+    labels = data.get("metricLabels")
+    if labels is not None:
+        if not isinstance(labels, dict):
+            raise ConfigError("report.metricLabels 必须是对象（指标键 → 显示名）")
+        clean: Dict[str, str] = {}
+        for key, value in labels.items():
+            if not isinstance(key, str) or not isinstance(value, str) or not value.strip():
+                raise ConfigError("report.metricLabels 的键与值都必须是非空字符串")
+            clean[key] = value
+        out["metricLabels"] = clean
+    return out
+
+
 def _as_redaction(data: Any) -> Dict[str, Any]:
     if data is None:
         return {}
@@ -415,6 +449,7 @@ def config_from_dict(data: Mapping[str, Any], path: str = "<inline>") -> Config:
         timezone=_as_timezone(data.get("timezone")),
         classify=_as_classify(data.get("classify"), kinds),
         sla=_as_sla(data.get("sla")),
+        report=_as_report(data.get("report")),
         raw=data,
     )
 

@@ -26,6 +26,7 @@ sys.path.insert(0, ROOT)
 from core import classifier  # noqa: E402
 from core import gate as gate_mod  # noqa: E402
 from core import parser as parser_mod  # noqa: E402
+from core import provenance as prov_mod  # noqa: E402
 from core import redact as redact_mod  # noqa: E402
 from core import schema  # noqa: E402
 from core import sla as sla_mod  # noqa: E402
@@ -33,7 +34,9 @@ from core import verify as verify_mod  # noqa: E402
 from core.clock import now_iso, require_iso  # noqa: E402
 from core.config import Config, ConfigError, load_config, default_config_path  # noqa: E402
 from core.errors import Refused, StoreError  # noqa: E402
+from core.redact import RedactError  # noqa: E402
 from core.store import Store  # noqa: E402
+from report import render as render_mod  # noqa: E402
 from report import scan as scan_mod  # noqa: E402
 
 DEFAULT_STORE = os.path.join(ROOT, "data", "tickets.jsonl")
@@ -59,7 +62,7 @@ def failure(exc: Exception) -> int:
     if isinstance(exc, Refused):
         bad(str(exc))
         return 1
-    if isinstance(exc, (ConfigError, StoreError)):
+    if isinstance(exc, (ConfigError, StoreError, RedactError)):
         bad(str(exc))
         return 2
     bad(f"未预期的错误：{exc.__class__.__name__}: {exc}")
@@ -347,6 +350,69 @@ def _parse_chat(args, cfg):
         )
     except parser_mod.ParseError as exc:
         raise StoreError(f"解析失败：{exc}") from exc
+
+
+def cmd_report(args) -> int:
+    cfg = load_cfg(args)
+    store = open_store(args)
+    events = store.read_events()
+    if not events:
+        raise Refused(
+            ["事实源里还没有任何事件"], action="生成报告", hint="先 ingest 聊天记录或 new 建档"
+        )
+    names = load_names(args.names)
+    model = render_mod.build_model(
+        cfg, events, month=args.month or "", names=names, generated_at=now_iso()
+    )
+    if args.format == "json":
+        output = render_mod.render_json(model)
+    elif args.format == "text":
+        output = render_mod.render_text(model)
+    else:
+        output = render_mod.render_markdown(model, include_provenance=not args.no_provenance)
+
+    # R7：对外交付前跑敏感扫描，看退出码，不看对勾
+    findings = scan_mod.scan_text(output, names=names)
+    if scan_mod.has_failure(findings):
+        for finding in findings:
+            print(f"  {finding.describe()}")
+        bad("报告未通过敏感扫描，已拒绝输出（退出码 1）")
+        return 1
+
+    if args.out:
+        write_text(args.out, output)
+        ok(f"报告已生成：{args.out}")
+        print(f"  口径：{model.period}　工单 {model.ticket_count} 条　指标 {len(model.metrics)} 个")
+        print("  每个指标都带引用链；用 trace --seq <序号> 可展开到原始消息")
+    else:
+        print(output)
+    return 0
+
+
+def cmd_trace(args) -> int:
+    store = open_store(args)
+    events = store.read_events()
+    if args.check:
+        problems = prov_mod.smoke_citations(events)
+        if not problems:
+            ok(f"溯源自检通过：{len(events)} 个事件都能回溯到工单与原始消息")
+            return 0
+        bad(f"溯源自检未通过：{len(problems)} 处")
+        for problem in problems:
+            print(f"  - {problem}")
+        return 1
+    if args.seq is None:
+        raise Refused(["需要 --seq <事件序号>，或用 --check 做全量自检"], action="溯源")
+    chain = prov_mod.chain_for_seq(events, args.seq)
+    if not chain:
+        raise Refused([f"事实源里没有序号 {args.seq} 的事件"], action="溯源")
+    print(f"事件 #{args.seq} 的完整链路：")
+    for citation in chain:
+        print(f"  - {citation.describe()}")
+    target = chain[0]
+    if target.original_at:
+        print(f"\n原始消息时间：{target.original_at}")
+    return 0
 
 
 def cmd_draft(args) -> int:
@@ -811,6 +877,19 @@ def build_parser() -> argparse.ArgumentParser:
     sub = subparsers.add_parser("sla", parents=[common], help="按原始时间戳重算首响与闭环（可复核）")
     sub.add_argument("--id", required=True, help="工单号")
     sub.set_defaults(func=cmd_sla)
+
+    sub = subparsers.add_parser("report", parents=[common], help="从事实源生成报告（数字带出处，交付前自动扫描）")
+    sub.add_argument("--month", help="只统计某月建档的工单，如 2026-12")
+    sub.add_argument("--out", help="输出文件路径（不给则打印到终端）")
+    sub.add_argument("--format", choices=("md", "text", "json"), default="md", help="视图格式")
+    sub.add_argument("--names", help="姓名名单文件（用于摘录脱敏）")
+    sub.add_argument("--no-provenance", action="store_true", help="不输出「数字出处」附录")
+    sub.set_defaults(func=cmd_report)
+
+    sub = subparsers.add_parser("trace", parents=[common], help="溯源：把事件展开到原始消息")
+    sub.add_argument("--seq", type=int, help="事件序号")
+    sub.add_argument("--check", action="store_true", help="全量自检：每个事件都能回溯")
+    sub.set_defaults(func=cmd_trace)
 
     sub = subparsers.add_parser("show", parents=[common], help="查看工单当前状态与证据")
     sub.add_argument("--id", required=True, help="工单号")
