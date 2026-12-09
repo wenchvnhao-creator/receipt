@@ -1,59 +1,67 @@
-# servicetrail
+# receipt
 
-> 把散落的服务过程，变成**有状态、有证据、可溯源、可脱敏**的服务记录。
+> 危险命令照跑，但要留下回执。
 
-一线服务型运维的日常是：**服务发生在聊天工具里，验收发生在文档里，中间全靠人手工搬运。**
-servicetrail 针对的是这段断裂——不是再造一个工单系统，也不是再写一个报告生成器，而是给"服务过程"建一条**只追加的证据链**。
-
-```
-聊天/邮件/电话  →  工单对象  →  九态状态机（每步带证据）  →  台账  →  报告（每个数字带出处）
-```
-
-## 它解决什么
-
-| 断裂 | 现状 | servicetrail 的做法 |
-|---|---|---|
-| 记录断裂 | 服务过程沉在群聊里 | 建档必须留**原话**，没原话不建档（宁缺勿造） |
-| 证据断裂 | 变更动作与证据分散 | 进入下一步必须**补齐证据**，缺一条就拒绝并说明缺哪条 |
-| 交付断裂 | 报告数字靠人工汇总 | JSONL 单一事实源，报告只是**视图** |
-
-## 不是什么
-
-- 不是工单系统：不做分派、流转审批链、超时升级。
-- 不是报告生成器：渲染只是视图，事实源只有一份 JSONL。
-- 不是 AI 周报：核心层零 LLM、零网络、零第三方依赖。
-- 不连你的生产库：它只处理记录，不执行变更。
-
-## 危险操作回执（run）
-
-给危险脚本上保险：**没有备份不执行，没有回读不算完成**，跑完给你一张带出处的回执。
+给「会改东西」的命令加四道保险：**预检 → 备份 → 执行 → 回读**。
+没有备份不执行，没有回读不算完成。跑完产出一份 Markdown 回执，底部直接带一行台账。
 
 ```bash
-# 默认干跑：只预检 + 备份，不执行
 python3 cli.py run \
   --intent "规范化示例数据" \
-  --precheck "python3 examples/run/precheck.py /tmp/data.json" --expect-hits 1 \
-  --backup   "python3 examples/run/backup.py /tmp/data.json /tmp/backup.json" \
-  --backup-to /tmp/backup.json \
-  --verify   "python3 examples/run/verify.py /tmp/data.json" \
-  --rollback "按备份文件复制回去" \
-  --scope record-only \
-  -- python3 examples/run/migrate.py /tmp/data.json
+  --precheck "python3 examples/run/precheck.py data.json" --expect-hits 1 \
+  --backup   "python3 examples/run/backup.py data.json /tmp/b.json" --backup-to /tmp/b.json \
+  --verify   "python3 examples/run/verify.py data.json" \
+  --rollback "按备份文件复制回去" --scope record-only \
+  -- python3 examples/run/migrate.py data.json
 
-# 确认无误后再真正执行（有批准点就必须给批准人）
-… --gate write --approved-by "王工" --execute
-
-# 台账是事实源的视图，随时整表重生成
-python3 cli.py ledger --store data/receipts.jsonl --out 台账.md
+# ✓ 干跑：已预检+备份，未执行（默认干跑，加 --execute 才真正执行）
+# → 回执 receipts/T-20261209-001.md
 ```
 
-- **四道门槛**：预检通过 → 备份存在且非空 → 有回滚方案 → 有回读命令；缺一条直接拒绝，什么都不做。
-- **产物**：`receipts/<工单号>.md`（执行链、证据、sha256、台账行、数字出处）。
-- **退出码**：0 成功 / 1 证据不全或被拒 / 2 环境错误 / 3 命令失败或回读不一致。
-- **不经 shell**：按参数直接执行，管道与通配符不生效；要 shell 语义请显式 `bash -c`，且能在回执里看见。
-- **分层**：执行能力只在 `runner/` 一层；`core/` 仍禁止子进程（AST 测试断言）。
+有批准点时加 `--gate write --approved-by 王工`，否则停在待执行。
 
-## 一条命令跑通全链
+## 它防住什么
+
+| 事故 | 没有 receipt | 有 receipt |
+|---|---|---|
+| 没备份就改，改坏了不可逆 | 事后才发现 | 备份不存在或为空 → **主命令根本不启动** |
+| 改完没验证，以为好了 | 等用户报障 | 回读非 0 → **不算完成、不闭环** |
+| 手滑范围改大了 | 口头说"就改几条" | `--scope` 必填，未声明一律拒绝 |
+| 事后说不清谁改的、改了什么 | 聊天记录里翻 | 回执含命令、退出码、耗时、备份 sha256、数字出处 |
+| 台账月底补不出来 | 靠回忆还原 | 台账是事实源的**视图**，一条命令整表重生成 |
+
+## 四道门槛
+
+| 阶段 | 门槛 | 不过会怎样 |
+|---|---|---|
+| 预检 | `--precheck` 退出码必须为 0 | 中止，连备份都不做 |
+| 备份 | `--backup-to` 指向的文件必须存在且非空 | 拒绝执行，主命令不启动 |
+| 批准 | 有 `--gate` 就必须给 `--approved-by` | 停在待执行 |
+| 回读 | `--verify` 必须给，且退出码为 0 | 不闭环，按回滚方案处理 |
+
+再加两个约束：`--rollback` 必填（写进回执与台账）；命令**不经 shell**（管道/通配符不生效，要 shell 语义请显式 `bash -c`，回执里看得见）。
+
+## 为什么不是「多写个备份脚本」
+
+- 脚本靠自觉，receipt 靠机制：**证据不全就不启动主命令**，不是提示一下就继续；
+- 执行历史进 append-only 事实源，每一步都能 `trace` 回事件；
+- 回执与台账是同一份事实源的**视图**，不存在两版对不上。
+
+## 安装
+
+```bash
+pip install -e .        # 或直接用 python3 cli.py，无需安装
+receipt --help
+```
+
+（仓库名与 PyPI 占用未查；本地开发与内网分发已可用。）
+
+## 它也能做服务台账
+
+同一套引擎把「聊天记录 → 工单 → 状态机 → 月报」也覆盖了：建档必须留原话、每步进入条件缺证据即拒绝、报告里每个数字能点回原始消息。
+见下文「从聊天记录建档」「月报与溯源」。不用那部分也完全可以只把 receipt 当"危险操作保险"用。
+
+
 
 ```bash
 bash quickstart.sh              # 全合成数据，产物落在临时目录

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "locale": "zh-CN",
-  "project": "servicetrail",
+  "project": "receipt",
   "_comment": "同一套 core/，换成保洁派工行业的口径。用来证明 N14/ST-014：换配置即换行业，核心代码零改动。",
   "states": {
     "intake": "已接单",

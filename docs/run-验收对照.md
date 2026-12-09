@@ -6,7 +6,7 @@
 ## 一、命令设计
 
 ```bash
-servicetrail run \
+receipt run \
   --intent "规范化学员名称字段" \
   --precheck "psql -c 'select count(*) from t where name like ''% %'''"   --expect-hits 1 \
   --backup   "./dump.sh /backup/before.csv"     --backup-to /backup/before.csv \

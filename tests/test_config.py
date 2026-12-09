@@ -20,7 +20,7 @@ def base_config():
 class LoadTests(unittest.TestCase):
     def test_default_config_loads(self):
         cfg = support.default_cfg()
-        self.assertEqual(cfg.project, "servicetrail")
+        self.assertEqual(cfg.project, "receipt")
         self.assertEqual(cfg.state_label("blocked"), "待批准")
         self.assertEqual(len(cfg.scope_ids()), 3)
 

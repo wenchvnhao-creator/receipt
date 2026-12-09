@@ -1,4 +1,4 @@
-"""servicetrail core：零第三方依赖、零网络调用的机制层。"""
+"""receipt core：零第三方依赖、零网络调用的机制层。"""
 
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""servicetrail 命令行：M0 的可运行入口。
+"""receipt 命令行：M0 的可运行入口。
 
 退出码约定（便于脚本与 CI 判定，不看输出里的对勾）：
   0  成功
@@ -777,7 +777,7 @@ def cmd_demo(args) -> int:
         raise AssertionError(f"本应被拒绝，却通过了：{title}")
 
     line()
-    print("servicetrail M0 演示（全合成数据，不含任何真实个人信息）")
+    print("receipt M0 演示（全合成数据，不含任何真实个人信息）")
     print(f"配置：{cfg.path}")
     print(f"沙箱：{demo_dir}")
     line()
@@ -926,8 +926,8 @@ def cmd_demo(args) -> int:
 # ── 参数 ────────────────────────────────────────────────────
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="servicetrail",
-        description="把散落的服务过程，变成有状态、有证据、可溯源、可脱敏的服务记录。",
+        prog="receipt",
+        description="危险命令照跑，但要留下回执：预检 → 备份 → 执行 → 回读，缺证据即拒绝。",
         epilog="退出码：0 成功 / 1 业务拒绝 / 2 配置或事实源错误",
     )
     # 顶层一份、子命令一份：子命令用 SUPPRESS，避免把前置的 --config 重置成 None

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "locale": "zh-CN",
-  "project": "servicetrail",
+  "project": "receipt",
   "_comment": "通用口径：不绑任何行业。run 子命令默认用它，开箱即用；换成自己的业务时再复制修改。",
   "states": {
     "intake": "已登记",

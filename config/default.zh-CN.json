@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "locale": "zh-CN",
-  "project": "servicetrail",
+  "project": "receipt",
   "states": {
     "intake": "已登记",
     "precheck": "已预检",

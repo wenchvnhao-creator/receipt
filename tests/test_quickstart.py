@@ -23,9 +23,9 @@ def _ignore(directory, names):
 
 class QuickstartTests(unittest.TestCase):
     def test_quickstart_in_clean_copy(self):
-        tmp = tempfile.mkdtemp(prefix="servicetrail-quickstart-")
+        tmp = tempfile.mkdtemp(prefix="receipt-quickstart-")
         try:
-            target = os.path.join(tmp, "servicetrail")
+            target = os.path.join(tmp, "receipt")
             shutil.copytree(ROOT, target, ignore=_ignore)
             work = os.path.join(tmp, "work")
             env = dict(os.environ)

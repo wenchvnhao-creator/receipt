@@ -427,7 +427,7 @@ def config_from_dict(data: Mapping[str, Any], path: str = "<inline>") -> Config:
     if not isinstance(locale, str) or not locale.strip():
         raise ConfigError("locale 必须是非空字符串")
 
-    project = data.get("project") or "servicetrail"
+    project = data.get("project") or "receipt"
     if not isinstance(project, str):
         raise ConfigError("project 必须是字符串")
 

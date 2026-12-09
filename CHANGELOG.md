@@ -1,5 +1,13 @@
 # 变更记录
 
+## v0.3.0（2026-12-09）· 更名为 receipt
+
+- 项目名定为 **receipt**（中文「回执」）：`servicetrail` 讲「服务」，开发者第一眼对不上自己的危险脚本。
+- 首屏重写：一句话「危险命令照跑，但要留下回执」+ 60 秒命令 + 「它防住什么」对照表 + 四道门槛。
+- 可安装：`pyproject.toml` + `setup.cfg` + `setup.py`，控制台入口 `receipt`（`setup.py develop` 在 setuptools 58 下实测可用）。
+- CLI 描述改为回执口径；`run`/`ledger` 仍是默认入口，聊天台账降为可选能力。
+- 全仓把 `servicetrail` 改为 `receipt`（配置 project 字段、测试断言、文档）。
+
 ## v0.2.0（2026-12-09）· 危险操作回执（原型）
 
 - 新增 `runner/` 执行层（唯一允许 subprocess 的层，core 仍纯）：

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# servicetrail 快速链路：不需要安装任何依赖，只要 python3（3.8+）。
+# receipt 快速链路：不需要安装任何依赖，只要 python3（3.8+）。
 # 用法：bash quickstart.sh [工作目录]
 set -euo pipefail
 cd "$(dirname "$0")"
