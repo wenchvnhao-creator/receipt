@@ -13,7 +13,7 @@
 
 ```bash
 cd ~/Documents/receipt
-git remote add origin git@github.com:<你的用户名>/receipt.git
+git remote add origin git@github.com:wenchvnhao-creator/receipt.git
 git push -u origin main --tags
 ```
 
@@ -28,7 +28,7 @@ git push origin --tags
 
 ## 2. 确认 CI 跑过
 
-- 打开 `https://github.com/<用户名>/receipt/actions`，应看到 `ci` workflow：
+- 打开 `https://github.com/wenchvnhao-creator/receipt/actions`，应看到 `ci` workflow：
   Python 3.8 / 3.11 两个矩阵，跑测试 + 24 例评测 + 门禁自测 + demo。
 - 私有仓库的 Actions 需要账号已启用 Actions；若没跑，点开 workflow 手动 `Run workflow`（需在 yml 里加 `workflow_dispatch:`，当前没有，可先 push 一次触发）。
 
@@ -50,7 +50,7 @@ python3 -m twine upload dist/*        # 需要 PyPI token；先占名再传
 
 ```bash
 # 从远端重新 clone 到临时目录，验证不依赖本地残留
-git clone git@github.com:<用户名>/receipt.git /tmp/receipt-check
+git clone git@github.com:wenchvnhao-creator/receipt.git /tmp/receipt-check
 cd /tmp/receipt-check && bash quickstart.sh /tmp/receipt-demo
 ```
 
@@ -60,6 +60,6 @@ cd /tmp/receipt-check && bash quickstart.sh /tmp/receipt-demo
 
 ```bash
 cd ~/Documents/guardrail-kit
-git remote add origin git@github.com:<用户名>/guardrail-kit.git
+git remote add origin git@github.com:wenchvnhao-creator/guardrail-kit.git
 git push -u origin main --tags
 ```
