@@ -14,9 +14,10 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORE_DIR = os.path.join(ROOT, "core")
 REPORT_DIR = os.path.join(ROOT, "report")
-LAYER_DIRS = (CORE_DIR, REPORT_DIR)
-# 本项目内部的包名：允许层间引用（report 可依赖 core，反过来不行）
-PROJECT_ROOTS = {"core", "report"}
+ADAPTER_DIR = os.path.join(ROOT, "adapters")
+LAYER_DIRS = (CORE_DIR, REPORT_DIR, ADAPTER_DIR)
+# 本项目内部的包名：允许层间引用（report/adapters 可依赖 core，反过来不行）
+PROJECT_ROOTS = {"core", "report", "adapters"}
 
 # core/ 允许出现的顶层模块。刻意不含 urllib、http、socket、ssl、requests 等。
 ALLOWED_ROOTS = {
@@ -27,6 +28,9 @@ ALLOWED_ROOTS = {
     "shutil",
     "dataclasses",
     "datetime",
+    "io",
+    "zipfile",
+    "csv",
     "re",
     "typing",
 }
@@ -95,10 +99,18 @@ class PurityTests(unittest.TestCase):
                 hits.append(f"{os.path.basename(path)}: {sorted(bad)}")
         self.assertEqual(hits, [], "core/ 不得联网或连库：" + "；".join(hits))
 
-    def test_report_does_not_import_upwards(self):
-        """依赖方向单向：core 不得依赖 report（否则层就反了）。"""
+    def test_core_does_not_import_upwards(self):
+        """依赖方向单向：core 不得依赖 report / adapters（否则层就反了）。"""
         for path in core_files():
             if not path.startswith(CORE_DIR):
+                continue
+            roots = imported_roots(path)
+            self.assertNotIn("report", roots, os.path.basename(path))
+            self.assertNotIn("adapters", roots, os.path.basename(path))
+
+    def test_adapters_do_not_import_report(self):
+        for path in core_files():
+            if not path.startswith(ADAPTER_DIR):
                 continue
             self.assertNotIn("report", imported_roots(path), os.path.basename(path))
 

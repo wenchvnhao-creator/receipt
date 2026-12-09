@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
 
+from adapters import AdapterError, convert as convert_mod  # noqa: E402
 from core import classifier  # noqa: E402
 from core import gate as gate_mod  # noqa: E402
 from core import parser as parser_mod  # noqa: E402
@@ -36,6 +37,7 @@ from core.config import Config, ConfigError, load_config, default_config_path  #
 from core.errors import Refused, StoreError  # noqa: E402
 from core.redact import RedactError  # noqa: E402
 from core.store import Store  # noqa: E402
+from report import docx as docx_mod  # noqa: E402
 from report import render as render_mod  # noqa: E402
 from report import scan as scan_mod  # noqa: E402
 
@@ -62,7 +64,7 @@ def failure(exc: Exception) -> int:
     if isinstance(exc, Refused):
         bad(str(exc))
         return 1
-    if isinstance(exc, (ConfigError, StoreError, RedactError)):
+    if isinstance(exc, (ConfigError, StoreError, RedactError, AdapterError)):
         bad(str(exc))
         return 2
     bad(f"未预期的错误：{exc.__class__.__name__}: {exc}")
@@ -364,22 +366,41 @@ def cmd_report(args) -> int:
     model = render_mod.build_model(
         cfg, events, month=args.month or "", names=names, generated_at=now_iso()
     )
-    if args.format == "json":
+    docx_payload = None
+    if args.format == "docx":
+        if not args.out:
+            raise Refused(
+                ["docx 是二进制产物，必须用 --out 指定输出文件"],
+                action="生成报告",
+                hint="例：--format docx --out 月报.docx",
+            )
+        docx_payload = docx_mod.build_docx(model)
+        scan_text = docx_mod.extract_text(docx_payload)
+    elif args.format == "json":
         output = render_mod.render_json(model)
+        scan_text = output
     elif args.format == "text":
         output = render_mod.render_text(model)
+        scan_text = output
     else:
         output = render_mod.render_markdown(model, include_provenance=not args.no_provenance)
+        scan_text = output
 
     # R7：对外交付前跑敏感扫描，看退出码，不看对勾
-    findings = scan_mod.scan_text(output, names=names)
+    findings = scan_mod.scan_text(scan_text, names=names)
     if scan_mod.has_failure(findings):
         for finding in findings:
             print(f"  {finding.describe()}")
         bad("报告未通过敏感扫描，已拒绝输出（退出码 1）")
         return 1
 
-    if args.out:
+    if docx_payload is not None:
+        with open(args.out, "wb") as handle:
+            handle.write(docx_payload)
+        ok(f"报告已生成：{args.out}（{len(docx_payload)} 字节）")
+        print(f"  口径：{model.period}　工单 {model.ticket_count} 条　指标 {len(model.metrics)} 个")
+        print("  docx 内文字已通过敏感扫描；数字与 Markdown 视图同源")
+    elif args.out:
         write_text(args.out, output)
         ok(f"报告已生成：{args.out}")
         print(f"  口径：{model.period}　工单 {model.ticket_count} 条　指标 {len(model.metrics)} 个")
@@ -412,6 +433,20 @@ def cmd_trace(args) -> int:
     target = chain[0]
     if target.original_at:
         print(f"\n原始消息时间：{target.original_at}")
+    return 0
+
+
+def cmd_convert(args) -> int:
+    cfg = load_cfg(args)
+    text = read_text(args.input)
+    try:
+        unified = convert_mod(text, args.source_format, tz_offset=cfg.timezone, assume_year=args.year)
+    except parser_mod.ParseError as exc:
+        raise AdapterError(f"转换结果无法解析：{exc}") from exc
+    write_text(args.output, unified)
+    count = len([line for line in unified.splitlines() if line.strip()])
+    ok(f"已转换 {count} 条消息 → {args.output}")
+    print(f"  下一步：python3 cli.py draft --in {args.output}")
     return 0
 
 
@@ -861,6 +896,14 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("--selftest", action="store_true", help="跑内置自测：正例与误报反例")
     sub.set_defaults(func=cmd_scan)
 
+    sub = subparsers.add_parser("convert", parents=[common], help="把平台导出文件转换成统一聊天文本")
+    sub.add_argument("--in", dest="input", required=True, help="导出文件（csv 或 jsonl）")
+    sub.add_argument("--from", dest="source_format", required=True, choices=("csv", "jsonl"),
+                     help="导出格式")
+    sub.add_argument("--out", required=True, dest="output", help="统一聊天文本输出路径")
+    sub.add_argument("--year", type=int, help="月-日格式缺年份时指定年份")
+    sub.set_defaults(func=cmd_convert)
+
     sub = subparsers.add_parser("draft", parents=[common], help="解析聊天记录，产出工单草稿（不落盘）")
     sub.add_argument("--in", dest="input", required=True, help="聊天记录文件")
     sub.add_argument("--year", type=int, help="月-日格式缺年份时指定年份")
@@ -881,7 +924,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = subparsers.add_parser("report", parents=[common], help="从事实源生成报告（数字带出处，交付前自动扫描）")
     sub.add_argument("--month", help="只统计某月建档的工单，如 2026-12")
     sub.add_argument("--out", help="输出文件路径（不给则打印到终端）")
-    sub.add_argument("--format", choices=("md", "text", "json"), default="md", help="视图格式")
+    sub.add_argument("--format", choices=("md", "text", "json", "docx"), default="md", help="视图格式")
     sub.add_argument("--names", help="姓名名单文件（用于摘录脱敏）")
     sub.add_argument("--no-provenance", action="store_true", help="不输出「数字出处」附录")
     sub.set_defaults(func=cmd_report)
@@ -913,7 +956,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (Refused, ConfigError, StoreError) as exc:
+    except (Refused, ConfigError, StoreError, AdapterError) as exc:
         return failure(exc)
 
 

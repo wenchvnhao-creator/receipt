@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CLI = os.path.join(ROOT, "cli.py")
@@ -309,6 +310,48 @@ class CliTests(unittest.TestCase):
         result = run("trace", "--store", self.store, "--seq", "99")
         self.assertEqual(result.returncode, 1)
         self.assertIn("没有序号 99", result.stderr)
+
+    def test_convert_csv_then_draft(self):
+        csv_path = self._write(
+            "chat.csv",
+            "时间,说话人,内容\n"
+            '2026-12-09 10:02,老师,"视频顺序错了，麻烦改一下（准考证 KS-0001）"\n'
+            "2026-12-09 10:05,运维,收到\n",
+        )
+        unified = os.path.join(self.tmp.name, "chat.md")
+        converted = run("convert", "--in", csv_path, "--from", "csv", "--out", unified)
+        self.assertEqual(converted.returncode, 0, converted.stderr)
+        self.assertIn("已转换 2 条消息", converted.stdout)
+
+        drafted = run("draft", "--in", unified, "--json")
+        payload = json.loads(drafted.stdout)
+        self.assertEqual(len(payload["drafts"]), 1)
+        self.assertEqual(payload["drafts"][0]["object_id"], "KS-0001")
+
+    def test_convert_month_day_without_year_is_refused(self):
+        csv_path = self._write("chat.csv", "time,speaker,text\n12-09 10:02,老师,视频顺序错了\n")
+        result = run("convert", "--in", csv_path, "--from", "csv",
+                     "--out", os.path.join(self.tmp.name, "out.md"))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("年份", result.stderr)
+
+    def test_report_docx(self):
+        self._ingest_sample()
+        out = os.path.join(self.tmp.name, "月报.docx")
+        result = run("report", "--store", self.store, "--format", "docx", "--out", out)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(os.path.exists(out))
+        with open(out, "rb") as handle:
+            self.assertEqual(handle.read(2), b"PK")
+        with zipfile.ZipFile(out) as archive:
+            self.assertIsNone(archive.testzip())
+            self.assertIn("word/document.xml", archive.namelist())
+
+    def test_report_docx_requires_out(self):
+        self._ingest_sample()
+        result = run("report", "--store", self.store, "--format", "docx")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("必须用 --out", result.stderr)
 
     def test_bad_config_exits_two(self):
         broken = os.path.join(self.tmp.name, "broken.json")

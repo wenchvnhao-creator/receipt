@@ -24,6 +24,16 @@ servicetrail 针对的是这段断裂——不是再造一个工单系统，也�
 - 不是 AI 周报：核心层零 LLM、零网络、零第三方依赖。
 - 不连你的生产库：它只处理记录，不执行变更。
 
+## 一条命令跑通全链
+
+```bash
+bash quickstart.sh              # 全合成数据，产物落在临时目录
+bash quickstart.sh ./demo-out   # 指定产物目录
+```
+
+依次跑：状态机演示（含四条拒绝路径）→ 聊天建单 → CSV 格式转换 → 月报（含数字出处）→
+溯源 → 门禁自测 →（可选）全量测试。不需要网络，不需要安装依赖。
+
 ## 快速开始（10 分钟）
 
 只需要 Python 3.8+，没有任何需要安装的依赖。
@@ -116,6 +126,28 @@ python3 cli.py trace --check     # 全量自检：每个事件都能回溯到工
 - 原话摘录在进报告前先脱敏（证件号/手机号自动遮蔽；姓名需 `--names` 名单）。
 - **生成后自动跑敏感门禁**：FAIL 就拒绝落盘、退出码 1——不会产出带敏感内容的"交付物"。
 
+## 交付物：Markdown 与 docx（M4）
+
+```bash
+python3 cli.py report --month 2026-12 --out 月报.md
+python3 cli.py report --month 2026-12 --format docx --out 月报.docx
+```
+
+docx 用标准库 `zipfile` 直接写 OOXML（`[Content_Types].xml` + `_rels/.rels` + `word/document.xml`），
+不引 python-docx 之类的第三方依赖；内容与 Markdown 同源，数字必然一致（N8）。
+写出前会从 docx 里抽回文字再跑一遍敏感门禁。
+
+## 接入你自己的导出格式（M4）
+
+```bash
+python3 cli.py convert --in 导出的聊天.csv  --from csv   --out chat.md
+python3 cli.py convert --in 导出的消息.jsonl --from jsonl --out chat.md
+```
+
+- CSV：表头至少三列，支持中英文列名（时间/time、说话人/speaker、内容/text）。
+- JSONL：每行 `{"at": "...", "speaker": "...", "text": "..."}`，键名同样支持中文。
+- 转换会解析并**补齐年份与时区**，产物自包含，后续 `draft` / `ingest` 不用再带 `--year`。
+
 ## 九态状态机
 
 ```
@@ -179,12 +211,14 @@ core/           机制层：config / schema / store / gate / clock / errors
                 M1 新增 redact（脱敏后端）、verify（反向核查）
                 M2 新增 parser（聊天解析）、classifier（类型判定）、sla（时间指标）
                 M3 新增 provenance（数字 → 事件 → 原始消息）
-report/         产出层：scan（交付前门禁）、render（Markdown/文本/JSON 多视图），可依赖 core
+report/         产出层：scan（交付前门禁）、render（Markdown/文本/JSON）、docx（OOXML）
+adapters/       接入层：csv / jsonl 导出格式 → 统一聊天文本
 cli.py          命令行入口：demo/new/advance/approve/show/list/integrity/rollback/redact/verify/scan
 config/         口径配置：default.zh-CN.json、sample.cleaning.json
-tests/          233 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出来"
+tests/          263 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出来"
 examples/demo/  demo 生成的沙箱（可随时删除）
-examples/chat/  合成聊天样例（draft/ingest 可直接用）
+examples/chat/  合成聊天样例（draft/ingest/convert 可直接用）
+quickstart.sh   一条命令跑通全链（无网络、无依赖）
 docs/           决策记录、M0/M1 验收对照
 ```
 
@@ -196,7 +230,7 @@ docs/           决策记录、M0/M1 验收对照
 | M1 | 脱敏 + 反向核查 + 交付前扫描 | ✅ 已完成（最小兜底后端） |
 | M2 | 文本解析 + 类型判定 + 时间指标 | ✅ 已完成 |
 | M3 | 溯源链 + 渲染 | ✅ 已完成（Markdown/文本/JSON） |
-| M4 | 适配器 + 示例 + 文档 | 未开始 |
+| M4 | 适配器 + 示例 + 文档 | ✅ 已完成 |
 
 设计方案上**不重造多格式脱敏**：已有成熟方案（可逆占位符气闸）负责"内容出不出去"，
 本项目只做它不做的两件事——**反向核查**（用源敏感集合回扫产物）与**过程留痕**。
@@ -206,5 +240,7 @@ M1 已落地的是"最小兜底"后端：证件号校验位、手机号、精确
 
 ## 许可证
 
-Apache-2.0（待项目所有人书面确认归属后落定，见 `docs/DECISIONS.md`）。
-代码依据真实运维现场提炼的机制从零重写，不复制任何既有工程源码。
+[Apache-2.0](LICENSE)，全文与 Apache 官方发布文本逐字一致。
+
+代码依据真实运维现场提炼的**机制**从零重写，不复制任何既有工程源码；
+归属确认（职务作品 / 客户合同 IP 条款）仍是项目所有人的决定，见 [docs/DECISIONS.md](docs/DECISIONS.md)。
