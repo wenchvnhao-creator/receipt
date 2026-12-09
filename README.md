@@ -240,7 +240,8 @@ python3 cli.py --config config/sample.cleaning.json config   # 家政保洁派�
 - **每次写入前自动备份**，写入后校验"行数 = 写前 + 1"，不一致立即报错并给出备份路径。
 - 时间戳一律带年份与时区（`2026-12-09T10:00:00+08:00`）；"月-日"格式会被直接拒绝——跨年统计出错的经典原因。
 - 核心层不联网、不碰数据库、不引第三方包；`tests/test_purity.py` 用 AST 扫描 import 来保证这条不被悄悄破坏。
-- 仓库内测试数据**全部合成**，不含任何真实个人信息。
+- 仓库内测试数据**全部合成**，不含任何真实个人信息；合成样本在 `tools/pii-allowlist.txt` 里显式登记。
+- 发布前自检：`python3 tools/release_check.py . --deny-file <客户标识词表>`（词表放仓库外），FAIL 必须为 0。
 
 ## 退出码
 
@@ -261,10 +262,11 @@ core/           机制层：config / schema / store / gate / clock / errors
                 M2 新增 parser（聊天解析）、classifier（类型判定）、sla（时间指标）
                 M3 新增 provenance（数字 → 事件 → 原始消息）
 report/         产出层：scan（交付前门禁）、render（Markdown/文本/JSON）、docx（OOXML）、ledger（台账视图）
+tools/          发布前自检：客户标识（词表外置）+ PII
 adapters/       接入层：csv / jsonl 导出格式 → 统一聊天文本
 cli.py          命令行入口：demo/new/advance/approve/show/list/integrity/rollback/redact/verify/scan
 config/         口径配置：default.zh-CN.json、sample.cleaning.json、generic.zh-CN.json（run 默认）
-tests/          283 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出来"
+tests/          299 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出来"
 examples/demo/  demo 生成的沙箱（可随时删除）
 examples/chat/  合成聊天样例（draft/ingest/convert 可直接用）
 examples/run/   合成危险操作示例（预检/备份/迁移/回读）

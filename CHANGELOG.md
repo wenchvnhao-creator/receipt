@@ -1,5 +1,14 @@
 # 变更记录
 
+## v0.3.2（2026-12-09）· D-1 归属确认 + 发布自检
+
+- 项目所有人确认三档发布口径：核心代码可发（Apache-2.0）、方法论泛化可发、客户系统细节不得出现；
+  记录写入 `docs/DECISIONS.md`，发布清单 D-1 项关闭。
+- 新增 `tools/release_check.py`：发布前扫客户标识（词表放仓库外）+ PII（证件号/手机号），FAIL 即阻断；
+  合成测试数据用 `tools/pii-allowlist.txt` 豁免并注明来源。
+- 新增 `tests/test_release_check.py` 8 条；测试总数 299。
+- 实测：该自检对本仓库 FAIL 0（WARN 22 处均为「考生/考级」等行业通用词，不阻断）。
+
 ## v0.3.1（2026-12-09）· 套路 A 合成演练
 
 - 新增 `examples/address-change/`：用 SQLite 两表 + 可逆编码，演练真实运维的证书地址修改。
