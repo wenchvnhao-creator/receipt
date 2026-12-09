@@ -1,6 +1,6 @@
 # 发布步骤（GitHub 私有 → 公开 → PyPI）
 
-> 当前状态：本地已就绪（tag `v0.5.1`），**远程仓库尚未创建**。
+> 当前状态：`receipt` 已推到 `github.com/wenchvnhao-creator/receipt`（私有），tag `v0.7.1`；PyPI 尚未发布。
 > 分发名是 `receipt-kit`，命令仍是 `receipt`。
 
 ## 1. 建私有仓库并推送
@@ -45,6 +45,32 @@ python3 -m twine upload dist/*        # 需要 PyPI token；先占名再传
 ```
 
 建议用 PyPI 的 **Trusted Publishing**（GitHub Actions OIDC）而不是长期 token；需要先在 PyPI 后台登记仓库与 workflow。
+
+### 包名状态（2026-12-10 实测）
+
+| 名字 | PyPI | npm |
+|---|---|---|
+| `receipt` | 已被占用（200） | 已被占用（200） |
+| `receipt-kit` | 可用（404） | 可用（404） |
+
+分发名已定为 `receipt-kit`，命令行仍是 `receipt`。
+
+### 打包验收（发布前必跑）
+
+```bash
+python3 -m venv /tmp/pack-venv && /tmp/pack-venv/bin/pip install wheel
+/tmp/pack-venv/bin/python setup.py bdist_wheel -d /tmp/dist
+/tmp/pack-venv/bin/python setup.py sdist -d /tmp/dist
+
+# wheel 顶层只能有 receipt_kit（不能有 core/report/runner/adapters）
+python3 -c "import glob,zipfile; w=glob.glob('/tmp/dist/*.whl')[0]; print(sorted({n.split('/')[0] for n in zipfile.ZipFile(w).namelist()}))"
+
+# sdist 必须包含配置，并能装进干净 venv 后正常跑
+tar -tzf /tmp/dist/*.tar.gz | grep -c "receipt_kit/config/.*json"   # 应为 3
+python3 -m venv /tmp/sdist-venv && /tmp/sdist-venv/bin/pip install /tmp/dist/*.tar.gz
+/tmp/sdist-venv/bin/receipt --version && /tmp/sdist-venv/bin/receipt demo --dir /tmp/sdist-demo
+```
+
 
 ## 5. 发布后自查
 
