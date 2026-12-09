@@ -6,7 +6,7 @@
 
 ![demo](docs/demo.gif)
 
-<p align="center"><sub>Real command output: refused → dry run → execute → ledger (10s). Shown after <code>pip install</code>, using the <code>receipt</code> command.</sub></p>
+<p align="center"><sub>Real command output: refused → dry run → execute → ledger (10s). Shown after <code>pip install</code>, using the <code>receipt</code> command. If the animation does not load, see the <a href="docs/demo.png">static frame</a>.</sub></p>
 
 `receipt` wraps a command that changes things with four gates: **precheck → backup → execute → verify**.
 No backup, no execution. No verification, no completion. When it finishes, you get a Markdown receipt with a
@@ -38,6 +38,29 @@ and nothing is executed.
 | Can't say who changed what, or why | Scroll back through chat | Receipt carries command, exit codes, durations, backup sha256, provenance |
 | Ledger reconstructed from memory at month-end | Guesswork | The ledger is a **view** of the append-only source; one command rebuilds it |
 
+## Why not just use an existing change/ticket system?
+
+Approval platforms (Jira, Yearning, Archery, Bytebase, an in-house approval bot) manage the **request**: who asked,
+who approved, when it runs. They are good at that, and you probably already have one.
+
+`receipt` does a different job: it is the piece that actually runs the change and comes back with proof. It is not a
+replacement — it can be the last mile of your existing process:
+
+```
+ticket approved → receipt run --execute ...
+                → receipt is attached to the ticket (intent, ledger reference)
+```
+
+Three properties a ticket system does not give you:
+
+1. **Any command, not just SQL** — file migrations, config changes, certificate rotation, bulk cleanup.
+2. **Refuses before it starts** — the gate is evaluated before execution, not after the ticket is marked done.
+3. **A portable artifact** — a Markdown receipt with the command, exit codes, backup sha256, verification result and
+   provenance, ready to attach to the ticket or the incident review.
+
+If you already use Yearning/Bytebase for SQL, keep them. Use `receipt` for the operations they cannot model, or as
+the execution record attached to their ticket.
+
 ## The four gates
 
 | Stage | Gate | If it fails |
@@ -50,6 +73,10 @@ and nothing is executed.
 Two more constraints: `--rollback` is mandatory (it goes into the receipt and the ledger), and commands are
 executed **without a shell** (pipes, globs and redirections do not work; ask for `bash -c` explicitly and it will be
 visible in the receipt).
+
+Two terms used throughout: the **source** is one append-only JSONL file — the only place facts are written; a
+**view** is anything generated from it (the ledger, the Markdown/text/JSON report, the docx). Fixing a mistake means
+appending an event, not editing a view.
 
 ## Why not just write another backup script?
 
@@ -83,7 +110,9 @@ you can reproduce the numbers yourself.
 ## Install
 
 ```bash
-pip install -e .            # modern pip (needs wheel)
+# 30-second install check
+pip install -e . && receipt --version    # → receipt 0.3.6
+
 receipt --help
 
 # older environments (setuptools < 61 / no wheel):
