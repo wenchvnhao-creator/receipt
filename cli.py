@@ -24,11 +24,14 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
 
 from core import gate as gate_mod  # noqa: E402
+from core import redact as redact_mod  # noqa: E402
 from core import schema  # noqa: E402
+from core import verify as verify_mod  # noqa: E402
 from core.clock import now_iso, require_iso  # noqa: E402
 from core.config import Config, ConfigError, load_config, default_config_path  # noqa: E402
 from core.errors import Refused, StoreError  # noqa: E402
 from core.store import Store  # noqa: E402
+from report import scan as scan_mod  # noqa: E402
 
 DEFAULT_STORE = os.path.join(ROOT, "data", "tickets.jsonl")
 DEFAULT_CONFIG = default_config_path()
@@ -126,6 +129,35 @@ def parse_evidence(pairs: Optional[List[str]]) -> Dict[str, Any]:
         else:
             evidence[key] = value
     return evidence
+
+
+def read_text(path: str) -> str:
+    if not os.path.exists(path):
+        raise StoreError(f"文件不存在：{path}")
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            return handle.read()
+    except UnicodeDecodeError as exc:
+        raise StoreError(f"文件不是 UTF-8 文本：{path}（{exc.reason}）") from exc
+
+
+def write_text(path: str, text: str) -> None:
+    parent = os.path.dirname(os.path.abspath(path))
+    if parent and not os.path.isdir(parent):
+        os.makedirs(parent, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+
+
+def load_names(path) -> List[str]:
+    """姓名名单：一行一个，# 开头为注释。名单必须显式枚举（禁止宽泛正则）。"""
+    if not path:
+        return []
+    return [
+        line.strip()
+        for line in read_text(path).splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
 
 
 # ── 命令 ────────────────────────────────────────────────────
@@ -298,6 +330,83 @@ def cmd_rollback(args) -> int:
     store = open_store(args)
     count = store.restore(args.backup)
     ok(f"已回滚到 {args.backup}（当前 {count} 行）")
+    return 0
+
+
+def cmd_redact(args) -> int:
+    cfg = load_cfg(args)
+    source = os.path.abspath(args.input)
+    target = os.path.abspath(args.output)
+    if source == target:
+        raise Refused(["输出不能覆盖输入：脱敏必须保留原件以便回溯"], action="脱敏")
+    names = load_names(args.names)
+    raw = read_text(source)
+    result = redact_mod.redact_text(
+        raw,
+        names=names,
+        strategies=cfg.redaction_strategies or None,
+        name_label_template=cfg.name_label_template,
+    )
+    write_text(target, result.text)
+    counts = "、".join(f"{key} {value} 处" for key, value in result.summary().items()) or "无命中"
+    ok(f"脱敏完成：{counts}")
+    print(f"  输出：{target}")
+
+    # 正向脱敏后必须反向核查：用源敏感集合回扫产物，命中必须为 0
+    sensitive = redact_mod.collect_sensitive(raw, names)
+    hits = verify_mod.rescan(result.text, sensitive)
+    if hits:
+        bad(verify_mod.report(hits))
+        return 1
+    ok(f"反向核查：命中 0（源敏感值 {sensitive.count()} 个，表格与正文分别扫描）")
+    return 0
+
+
+def cmd_verify(args) -> int:
+    raw = read_text(args.raw)
+    product = read_text(args.product)
+    names = load_names(args.names)
+    sensitive, hits = verify_mod.verify_pair(raw, product, names)
+    print(
+        f"源敏感集合：{sensitive.count()} 个（"
+        + "、".join(f"{key} {value}" for key, value in sensitive.summary().items())
+        + "）"
+    )
+    if hits:
+        bad(verify_mod.report(hits))
+        return 1
+    ok("反向核查通过：命中 0")
+    return 0
+
+
+def cmd_scan(args) -> int:
+    names = load_names(args.names)
+    if args.selftest:
+        ok_flag, failures = scan_mod.run_selftest()
+        total = len(scan_mod.SELFTEST_CASES)
+        if ok_flag:
+            ok(f"自测通过：{total} 条（含误报反例）")
+            return 0
+        bad(f"自测失败：{len(failures)}/{total} 条不符")
+        for item in failures:
+            print(f"  - {item}")
+        return 1
+
+    target = args.path or "."
+    if not os.path.exists(target):
+        raise StoreError(f"扫描路径不存在：{target}")
+    findings = scan_mod.scan_path(target, names=names)
+    tally = scan_mod.counts(findings)
+    print(f"扫描：{target}　FAIL {tally.get(scan_mod.FAIL, 0)} 处　WARN {tally.get(scan_mod.WARN, 0)} 处")
+    if not findings:
+        ok("未发现敏感内容")
+        return 0
+    for finding in findings:
+        print(f"  {finding.describe()}")
+    if scan_mod.has_failure(findings):
+        bad("存在 FAIL：交付前必须处理（退出码 1）")
+        return 1
+    ok("只有 WARN：不阻断交付，但建议处理")
     return 0
 
 
@@ -530,6 +639,24 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("--by", required=True, help="批准人")
     sub.add_argument("--note", help="批准备注")
     sub.set_defaults(func=cmd_approve)
+
+    sub = subparsers.add_parser("redact", parents=[common], help="正向脱敏（自带反向核查）")
+    sub.add_argument("--in", dest="input", required=True, help="源文件（聊天记录等）")
+    sub.add_argument("--out", dest="output", required=True, help="脱敏产物路径")
+    sub.add_argument("--names", help="姓名名单文件（一行一个），只做精确替换")
+    sub.set_defaults(func=cmd_redact)
+
+    sub = subparsers.add_parser("verify", parents=[common], help="反向核查：用源敏感集合回扫产物")
+    sub.add_argument("--raw", required=True, help="源文件")
+    sub.add_argument("--product", required=True, help="待核查的交付产物")
+    sub.add_argument("--names", help="姓名名单文件")
+    sub.set_defaults(func=cmd_verify)
+
+    sub = subparsers.add_parser("scan", parents=[common], help="交付前敏感门禁（看退出码）")
+    sub.add_argument("--path", help="扫描文件或目录（默认当前目录）")
+    sub.add_argument("--names", help="姓名名单文件")
+    sub.add_argument("--selftest", action="store_true", help="跑内置自测：正例与误报反例")
+    sub.set_defaults(func=cmd_scan)
 
     sub = subparsers.add_parser("show", parents=[common], help="查看工单当前状态与证据")
     sub.add_argument("--id", required=True, help="工单号")

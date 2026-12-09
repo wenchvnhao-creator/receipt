@@ -51,6 +51,29 @@ python3 cli.py integrity
 
 `demo` 不需要任何参数，跑完会打印最终状态与事实源校验结果。
 
+## 脱敏与自证干净（M1）
+
+交付链路上有三道关，缺一不可：
+
+```bash
+# 1. 正向脱敏：证件号/手机号遮蔽，姓名按"精确名单"替换为 对象A、对象B…
+python3 cli.py redact --in 群聊节选.md --out 群聊节选_脱敏.md --names names.txt
+#   命令内部会立刻用源敏感集合回扫产物，命中不为 0 就退出码 1
+
+# 2. 反向核查：独立于脱敏实现，用源敏感集合回扫产物（表格与正文分开数）
+python3 cli.py verify --raw 群聊节选.md --product 月报.md --names names.txt
+
+# 3. 交付前门禁：凭据/私钥/证件号/手机号/公网 IP 全扫，FAIL 即非零退出
+python3 cli.py scan --path 交付物目录/
+python3 cli.py scan --selftest     # 内置 19 条自测，正例与误报反例同等重要
+```
+
+`names.txt` 一行一个姓名，`#` 开头为注释。
+
+**不重造脱敏**：本仓库自带的是"最小兜底"（证件号校验位、手机号、精确姓名名单），
+够用且零依赖。PDF 红章、手写签名、Word 占位符这类深水区交给外部脱敏服务，
+将来通过进程边界（MCP/HTTP）调用，不把它的代码并入本仓库——AGPL 组件尤其如此。
+
 ## 九态状态机
 
 ```
@@ -111,11 +134,13 @@ python3 cli.py --config config/sample.cleaning.json config   # 家政保洁派�
 
 ```
 core/           机制层：config / schema / store / gate / clock / errors
-cli.py          命令行入口（M0 演示）
+                M1 新增 redact（脱敏后端）、verify（反向核查）
+report/         产出层：scan（交付前敏感门禁），可依赖 core，core 不反向依赖
+cli.py          命令行入口：demo/new/advance/approve/show/list/integrity/rollback/redact/verify/scan
 config/         口径配置：default.zh-CN.json、sample.cleaning.json
-tests/          81 条测试，重点是"该拒绝时一定拒绝"
+tests/          146 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出来"
 examples/demo/  demo 生成的沙箱（可随时删除）
-docs/           决策记录、验收对照
+docs/           决策记录、M0/M1 验收对照
 ```
 
 ## 当前进度
@@ -123,13 +148,16 @@ docs/           决策记录、验收对照
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | M0 | 配置 + 状态机 + 事实源 + 批准点 + CLI | ✅ 已完成 |
-| M1 | 脱敏 + 反向核查 + 交付前扫描 | 未开始 |
+| M1 | 脱敏 + 反向核查 + 交付前扫描 | ✅ 已完成（最小兜底后端） |
 | M2 | 文本解析 + 类型判定 + 时间指标 | 未开始 |
 | M3 | 溯源链 + 渲染 | 未开始 |
 | M4 | 适配器 + 示例 + 文档 | 未开始 |
 
-M1 起才会碰脱敏。向量设计上**不重造多格式脱敏**：已有成熟方案（可逆占位符气闸）负责"内容出不出去"，
+设计方案上**不重造多格式脱敏**：已有成熟方案（可逆占位符气闸）负责"内容出不出去"，
 本项目只做它不做的两件事——**反向核查**（用源敏感集合回扫产物）与**过程留痕**。
+
+M1 已落地的是"最小兜底"后端：证件号校验位、手机号、精确姓名名单。外部脱敏服务接入仍等 D-4 决策
+（见 `docs/DECISIONS.md`），接的时候只走进程边界，不进源码树。
 
 ## 许可证
 

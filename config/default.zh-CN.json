@@ -74,5 +74,13 @@
   ],
   "thresholds": {
     "firstResponseMinutes": 10
+  },
+  "redaction": {
+    "nameLabelTemplate": "对象{n}",
+    "strategies": {
+      "id_card": "mask",
+      "phone": "mask",
+      "name": "label"
+    }
   }
 }

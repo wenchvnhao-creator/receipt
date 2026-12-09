@@ -13,6 +13,10 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORE_DIR = os.path.join(ROOT, "core")
+REPORT_DIR = os.path.join(ROOT, "report")
+LAYER_DIRS = (CORE_DIR, REPORT_DIR)
+# 本项目内部的包名：允许层间引用（report 可依赖 core，反过来不行）
+PROJECT_ROOTS = {"core", "report"}
 
 # core/ 允许出现的顶层模块。刻意不含 urllib、http、socket、ssl、requests 等。
 ALLOWED_ROOTS = {
@@ -23,6 +27,7 @@ ALLOWED_ROOTS = {
     "shutil",
     "dataclasses",
     "datetime",
+    "re",
     "typing",
 }
 
@@ -49,9 +54,12 @@ FORBIDDEN_ROOTS = {
 
 
 def core_files():
-    for name in sorted(os.listdir(CORE_DIR)):
-        if name.endswith(".py"):
-            yield os.path.join(CORE_DIR, name)
+    for directory in LAYER_DIRS:
+        if not os.path.isdir(directory):
+            continue
+        for name in sorted(os.listdir(directory)):
+            if name.endswith(".py"):
+                yield os.path.join(directory, name)
 
 
 def imported_roots(path):
@@ -74,7 +82,7 @@ class PurityTests(unittest.TestCase):
     def test_core_imports_are_stdlib_only(self):
         offenders = []
         for path in core_files():
-            extra = imported_roots(path) - ALLOWED_ROOTS
+            extra = imported_roots(path) - ALLOWED_ROOTS - PROJECT_ROOTS
             if extra:
                 offenders.append(f"{os.path.basename(path)}: {sorted(extra)}")
         self.assertEqual(offenders, [], "core/ 出现了白名单外的依赖：" + "；".join(offenders))
@@ -86,6 +94,13 @@ class PurityTests(unittest.TestCase):
             if bad:
                 hits.append(f"{os.path.basename(path)}: {sorted(bad)}")
         self.assertEqual(hits, [], "core/ 不得联网或连库：" + "；".join(hits))
+
+    def test_report_does_not_import_upwards(self):
+        """依赖方向单向：core 不得依赖 report（否则层就反了）。"""
+        for path in core_files():
+            if not path.startswith(CORE_DIR):
+                continue
+            self.assertNotIn("report", imported_roots(path), os.path.basename(path))
 
     def test_core_has_no_cli_surface(self):
         """argparse 只允许出现在 cli.py，机制层不得自带命令行。"""

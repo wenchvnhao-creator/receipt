@@ -73,6 +73,14 @@ class ConfigError(Exception):
     """配置缺失、格式错误或引用不一致。按 G-03/G-04：立即失败并说清缺什么。"""
 
 
+REDACTION_KINDS = ("id_card", "phone", "name")
+REDACTION_STRATEGIES = {
+    "id_card": ("mask", "remove"),
+    "phone": ("mask", "remove"),
+    "name": ("label", "mask", "remove"),
+}
+
+
 @dataclass(frozen=True)
 class Config:
     path: str
@@ -86,6 +94,7 @@ class Config:
     gates: Mapping[str, Mapping[str, str]]
     scope_levels: Tuple[Tuple[str, str], ...]
     thresholds: Mapping[str, Any]
+    redaction: Mapping[str, Any]
     raw: Mapping[str, Any]
 
     # ── 显示名 ───────────────────────────────────────────────
@@ -129,6 +138,15 @@ class Config:
 
     def known_gate(self, gate_id: str) -> bool:
         return gate_id in self.gates
+
+    # ── 脱敏口径（M1）───────────────────────────────────────
+    @property
+    def name_label_template(self) -> str:
+        return self.redaction.get("nameLabelTemplate") or "对象{n}"
+
+    @property
+    def redaction_strategies(self) -> Mapping[str, str]:
+        return self.redaction.get("strategies") or {}
 
 
 def _as_label_map(data: Any, where: str) -> Dict[str, str]:
@@ -194,6 +212,37 @@ def _as_scope_levels(data: Any) -> Tuple[Tuple[str, str], ...]:
     return tuple(levels)
 
 
+def _as_redaction(data: Any) -> Dict[str, Any]:
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise ConfigError("redaction 必须是对象")
+    out: Dict[str, Any] = {}
+    template = data.get("nameLabelTemplate")
+    if template is not None:
+        if not isinstance(template, str) or "{n}" not in template:
+            raise ConfigError("redaction.nameLabelTemplate 必须是字符串且包含 {n}，例如 对象{n}")
+        out["nameLabelTemplate"] = template
+    strategies = data.get("strategies")
+    if strategies is not None:
+        if not isinstance(strategies, dict):
+            raise ConfigError("redaction.strategies 必须是对象")
+        clean: Dict[str, str] = {}
+        for kind, strategy in strategies.items():
+            if kind not in REDACTION_KINDS:
+                raise ConfigError(
+                    f"redaction.strategies 含未知类型 {kind!r}；可用：{', '.join(REDACTION_KINDS)}"
+                )
+            if strategy not in REDACTION_STRATEGIES[kind]:
+                raise ConfigError(
+                    f"redaction.strategies.{kind} 不支持 {strategy!r}；"
+                    f"可用：{', '.join(REDACTION_STRATEGIES[kind])}"
+                )
+            clean[kind] = strategy
+        out["strategies"] = clean
+    return out
+
+
 def config_from_dict(data: Mapping[str, Any], path: str = "<inline>") -> Config:
     if not isinstance(data, dict):
         raise ConfigError("配置根节点必须是对象")
@@ -244,6 +293,7 @@ def config_from_dict(data: Mapping[str, Any], path: str = "<inline>") -> Config:
         gates=_as_gate_map(data["gates"]),
         scope_levels=_as_scope_levels(data["scopeLevels"]),
         thresholds=thresholds,
+        redaction=_as_redaction(data.get("redaction")),
         raw=data,
     )
 

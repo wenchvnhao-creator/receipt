@@ -96,6 +96,68 @@ class CliTests(unittest.TestCase):
         self.assertEqual(before.returncode, 0, before.stderr)
         self.assertIn("还没有工单", before.stdout)
 
+    def test_redact_verify_scan_pipeline(self):
+        raw = os.path.join(self.tmp.name, "raw.md")
+        safe = os.path.join(self.tmp.name, "safe.md")
+        names = os.path.join(self.tmp.name, "names.txt")
+        with open(raw, "w", encoding="utf-8") as handle:
+            handle.write(
+                "2026-12-09 老师：考生示例甲的身份证 110101199001011237，电话 13800138000。\n"
+                "本月共处理 6262 条工单，考生编排协调 3 次。\n"
+            )
+        with open(names, "w", encoding="utf-8") as handle:
+            handle.write("示例甲\n")
+
+        redacted = run("redact", "--in", raw, "--out", safe, "--names", names)
+        self.assertEqual(redacted.returncode, 0, redacted.stderr)
+        self.assertIn("反向核查：命中 0", redacted.stdout)
+
+        with open(safe, encoding="utf-8") as handle:
+            product = handle.read()
+        self.assertNotIn("示例甲", product)
+        self.assertNotIn("110101199001011237", product)
+        self.assertNotIn("13800138000", product)
+        self.assertIn("考生编排协调 3 次", product)
+
+        verified = run("verify", "--raw", raw, "--product", safe, "--names", names)
+        self.assertEqual(verified.returncode, 0, verified.stderr)
+        self.assertIn("命中 0", verified.stdout)
+
+        scanned = run("scan", "--path", safe, "--names", names)
+        self.assertEqual(scanned.returncode, 0, scanned.stderr)
+
+    def test_verify_fails_on_leak(self):
+        raw = os.path.join(self.tmp.name, "raw.md")
+        leaky = os.path.join(self.tmp.name, "leaky.md")
+        with open(raw, "w", encoding="utf-8") as handle:
+            handle.write("电话 13800138000")
+        with open(leaky, "w", encoding="utf-8") as handle:
+            handle.write("| 电话 | 13800138000 |")
+        result = run("verify", "--raw", raw, "--product", leaky)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("未通过", result.stderr)
+
+    def test_redact_refuses_to_overwrite_input(self):
+        raw = os.path.join(self.tmp.name, "raw.md")
+        with open(raw, "w", encoding="utf-8") as handle:
+            handle.write("电话 13800138000")
+        result = run("redact", "--in", raw, "--out", raw)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("不能覆盖输入", result.stderr)
+
+    def test_scan_selftest_exits_zero(self):
+        result = run("scan", "--selftest")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("自测通过", result.stdout)
+
+    def test_scan_fails_on_leaky_file(self):
+        leaky = os.path.join(self.tmp.name, "leak.md")
+        with open(leaky, "w", encoding="utf-8") as handle:
+            handle.write("password = \"P@ssw0rd123\"")
+        result = run("scan", "--path", leaky)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("FAIL", result.stdout)
+
     def test_bad_config_exits_two(self):
         broken = os.path.join(self.tmp.name, "broken.json")
         with open(broken, "w", encoding="utf-8") as handle:
