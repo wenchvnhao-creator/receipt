@@ -30,21 +30,34 @@ grep -E "已建档|首响" "$WORK/ingest.log" || true
 step "③ 平台导出格式转换（CSV → 统一聊天文本）"
 python3 cli.py convert --in examples/chat/sample-chat.csv --from csv --out "$WORK/chat-from-csv.md"
 
-step "④ 月报：每个数字带出处，落盘前自动过敏感门禁"
+step "④ 危险操作回执：默认干跑，只预检+备份，不执行"
+cp examples/run/data.json "$WORK/data.json"
+python3 cli.py run --store "$WORK/receipts.jsonl" \
+  --receipt-dir "$WORK/receipts" --log-dir "$WORK/receipts/logs" \
+  --intent "规范化示例数据（干跑）" \
+  --precheck "python3 examples/run/precheck.py $WORK/data.json" --expect-hits 1 \
+  --backup "python3 examples/run/backup.py $WORK/data.json $WORK/backup.json" \
+  --backup-to "$WORK/backup.json" \
+  --verify "python3 examples/run/verify.py $WORK/data.json" \
+  --rollback "按备份文件复制回去" --scope record-only \
+  -- python3 examples/run/migrate.py "$WORK/data.json" | head -7
+python3 cli.py ledger --store "$WORK/receipts.jsonl" --out "$WORK/台账.md"
+
+step "⑤ 月报：每个数字带出处，落盘前自动过敏感门禁"
 python3 cli.py report --store "$WORK/tickets.jsonl" --month 2026-12 --out "$WORK/月报.md" | head -3
 python3 cli.py report --store "$WORK/tickets.jsonl" --month 2026-12 --format docx --out "$WORK/月报.docx" | head -2
 
-step "⑤ 溯源：把数字展开到原始消息"
+step "⑥ 溯源：把数字展开到原始消息"
 python3 cli.py trace --store "$WORK/tickets.jsonl" --seq 1 | tail -2
 python3 cli.py trace --store "$WORK/tickets.jsonl" --check
 
-step "⑥ 交付前门禁自测"
+step "⑦ 交付前门禁自测"
 python3 cli.py scan --selftest
 
 if [ "${SERVICETRAIL_QUICKSTART_SKIP_TESTS:-0}" != "1" ]; then
-  step "⑦ 全部测试（可选，约 3 秒；设置 SERVICETRAIL_QUICKSTART_SKIP_TESTS=1 可跳过）"
+  step "⑧ 全部测试（可选，约 3 秒；设置 SERVICETRAIL_QUICKSTART_SKIP_TESTS=1 可跳过）"
   python3 -m unittest discover -s tests -q 2>&1 | tail -2
 fi
 
 printf '\n✅ 全链跑通。产物在：%s\n' "$WORK"
-printf '   %s\n' "$WORK/月报.md" "$WORK/月报.docx" "$WORK/tickets.jsonl"
+printf '   %s\n' "$WORK/月报.md" "$WORK/月报.docx" "$WORK/tickets.jsonl" "$WORK/台账.md" "$WORK/receipts"

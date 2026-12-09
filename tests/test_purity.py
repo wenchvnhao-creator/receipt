@@ -15,9 +15,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORE_DIR = os.path.join(ROOT, "core")
 REPORT_DIR = os.path.join(ROOT, "report")
 ADAPTER_DIR = os.path.join(ROOT, "adapters")
-LAYER_DIRS = (CORE_DIR, REPORT_DIR, ADAPTER_DIR)
-# 本项目内部的包名：允许层间引用（report/adapters 可依赖 core，反过来不行）
-PROJECT_ROOTS = {"core", "report", "adapters"}
+RUNNER_DIR = os.path.join(ROOT, "runner")
+LAYER_DIRS = (CORE_DIR, REPORT_DIR, ADAPTER_DIR, RUNNER_DIR)
+# 本项目内部的包名：允许层间引用（report/adapters/runner 可依赖 core，反过来不行）
+PROJECT_ROOTS = {"core", "report", "adapters", "runner"}
 
 # core/ 允许出现的顶层模块。刻意不含 urllib、http、socket、ssl、requests 等。
 ALLOWED_ROOTS = {
@@ -28,7 +29,11 @@ ALLOWED_ROOTS = {
     "shutil",
     "dataclasses",
     "datetime",
+    "hashlib",
     "io",
+    "shlex",
+    "subprocess",
+    "time",
     "zipfile",
     "csv",
     "re",
@@ -94,10 +99,14 @@ class PurityTests(unittest.TestCase):
     def test_no_network_or_db_imports(self):
         hits = []
         for path in core_files():
-            bad = imported_roots(path) & FORBIDDEN_ROOTS
+            forbidden = set(FORBIDDEN_ROOTS)
+            if path.startswith(RUNNER_DIR):
+                # runner 是唯一允许起子进程的层；联网/连库仍然禁止
+                forbidden.discard("subprocess")
+            bad = imported_roots(path) & forbidden
             if bad:
                 hits.append(f"{os.path.basename(path)}: {sorted(bad)}")
-        self.assertEqual(hits, [], "core/ 不得联网或连库：" + "；".join(hits))
+        self.assertEqual(hits, [], "不得联网或连库（runner 只允许 subprocess）：" + "；".join(hits))
 
     def test_core_does_not_import_upwards(self):
         """依赖方向单向：core 不得依赖 report / adapters（否则层就反了）。"""
@@ -107,6 +116,7 @@ class PurityTests(unittest.TestCase):
             roots = imported_roots(path)
             self.assertNotIn("report", roots, os.path.basename(path))
             self.assertNotIn("adapters", roots, os.path.basename(path))
+            self.assertNotIn("runner", roots, os.path.basename(path))
 
     def test_adapters_do_not_import_report(self):
         for path in core_files():

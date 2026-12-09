@@ -24,6 +24,35 @@ servicetrail 针对的是这段断裂——不是再造一个工单系统，也�
 - 不是 AI 周报：核心层零 LLM、零网络、零第三方依赖。
 - 不连你的生产库：它只处理记录，不执行变更。
 
+## 危险操作回执（run）
+
+给危险脚本上保险：**没有备份不执行，没有回读不算完成**，跑完给你一张带出处的回执。
+
+```bash
+# 默认干跑：只预检 + 备份，不执行
+python3 cli.py run \
+  --intent "规范化示例数据" \
+  --precheck "python3 examples/run/precheck.py /tmp/data.json" --expect-hits 1 \
+  --backup   "python3 examples/run/backup.py /tmp/data.json /tmp/backup.json" \
+  --backup-to /tmp/backup.json \
+  --verify   "python3 examples/run/verify.py /tmp/data.json" \
+  --rollback "按备份文件复制回去" \
+  --scope record-only \
+  -- python3 examples/run/migrate.py /tmp/data.json
+
+# 确认无误后再真正执行（有批准点就必须给批准人）
+… --gate write --approved-by "王工" --execute
+
+# 台账是事实源的视图，随时整表重生成
+python3 cli.py ledger --store data/receipts.jsonl --out 台账.md
+```
+
+- **四道门槛**：预检通过 → 备份存在且非空 → 有回滚方案 → 有回读命令；缺一条直接拒绝，什么都不做。
+- **产物**：`receipts/<工单号>.md`（执行链、证据、sha256、台账行、数字出处）。
+- **退出码**：0 成功 / 1 证据不全或被拒 / 2 环境错误 / 3 命令失败或回读不一致。
+- **不经 shell**：按参数直接执行，管道与通配符不生效；要 shell 语义请显式 `bash -c`，且能在回执里看见。
+- **分层**：执行能力只在 `runner/` 一层；`core/` 仍禁止子进程（AST 测试断言）。
+
 ## 一条命令跑通全链
 
 ```bash
@@ -207,17 +236,19 @@ python3 cli.py --config config/sample.cleaning.json config   # 家政保洁派�
 ## 目录结构
 
 ```
+runner/         执行层：run（预检→备份→执行→回读）+ 回执渲染（唯一允许 subprocess 的层）
 core/           机制层：config / schema / store / gate / clock / errors
                 M1 新增 redact（脱敏后端）、verify（反向核查）
                 M2 新增 parser（聊天解析）、classifier（类型判定）、sla（时间指标）
                 M3 新增 provenance（数字 → 事件 → 原始消息）
-report/         产出层：scan（交付前门禁）、render（Markdown/文本/JSON）、docx（OOXML）
+report/         产出层：scan（交付前门禁）、render（Markdown/文本/JSON）、docx（OOXML）、ledger（台账视图）
 adapters/       接入层：csv / jsonl 导出格式 → 统一聊天文本
 cli.py          命令行入口：demo/new/advance/approve/show/list/integrity/rollback/redact/verify/scan
-config/         口径配置：default.zh-CN.json、sample.cleaning.json
-tests/          263 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出来"
+config/         口径配置：default.zh-CN.json、sample.cleaning.json、generic.zh-CN.json（run 默认）
+tests/          283 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出来"
 examples/demo/  demo 生成的沙箱（可随时删除）
 examples/chat/  合成聊天样例（draft/ingest/convert 可直接用）
+examples/run/   合成危险操作示例（预检/备份/迁移/回读）
 quickstart.sh   一条命令跑通全链（无网络、无依赖）
 docs/           决策记录、M0/M1 验收对照
 ```
@@ -231,6 +262,7 @@ docs/           决策记录、M0/M1 验收对照
 | M2 | 文本解析 + 类型判定 + 时间指标 | ✅ 已完成 |
 | M3 | 溯源链 + 渲染 | ✅ 已完成（Markdown/文本/JSON） |
 | M4 | 适配器 + 示例 + 文档 | ✅ 已完成 |
+| M5 | 危险操作回执 `run` + 台账视图（原型） | ✅ 可运行 |
 
 设计方案上**不重造多格式脱敏**：已有成熟方案（可逆占位符气闸）负责"内容出不出去"，
 本项目只做它不做的两件事——**反向核查**（用源敏感集合回扫产物）与**过程留痕**。

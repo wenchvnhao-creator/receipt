@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import sys
 from typing import Any, Dict, List, Optional
 
@@ -38,11 +39,18 @@ from core.errors import Refused, StoreError  # noqa: E402
 from core.redact import RedactError  # noqa: E402
 from core.store import Store  # noqa: E402
 from report import docx as docx_mod  # noqa: E402
+from report import ledger as ledger_mod  # noqa: E402
 from report import render as render_mod  # noqa: E402
 from report import scan as scan_mod  # noqa: E402
+from runner import pipeline as run_pipeline  # noqa: E402
+from runner.exec import RunnerError  # noqa: E402
+from runner.types import RunSpec  # noqa: E402
 
 DEFAULT_STORE = os.path.join(ROOT, "data", "tickets.jsonl")
 DEFAULT_CONFIG = default_config_path()
+# run/ledger 面向「危险操作回执」，默认用不绑行业的通用口径
+GENERIC_CONFIG = os.path.join(ROOT, "config", "generic.zh-CN.json")
+DEFAULT_RUN_STORE = os.path.join(ROOT, "data", "receipts.jsonl")
 
 
 # ── 输出 ────────────────────────────────────────────────────
@@ -64,7 +72,7 @@ def failure(exc: Exception) -> int:
     if isinstance(exc, Refused):
         bad(str(exc))
         return 1
-    if isinstance(exc, (ConfigError, StoreError, RedactError, AdapterError)):
+    if isinstance(exc, (ConfigError, StoreError, RedactError, AdapterError, RunnerError)):
         bad(str(exc))
         return 2
     bad(f"未预期的错误：{exc.__class__.__name__}: {exc}")
@@ -352,6 +360,80 @@ def _parse_chat(args, cfg):
         )
     except parser_mod.ParseError as exc:
         raise StoreError(f"解析失败：{exc}") from exc
+
+
+def _run_cfg(args):
+    path = getattr(args, "config", None) or GENERIC_CONFIG
+    return load_config(path)
+
+
+def _split_command(value):
+    return shlex.split(value) if value else None
+
+
+def cmd_run(args) -> int:
+    cfg = _run_cfg(args)
+    store = Store(getattr(args, "store", None) or DEFAULT_RUN_STORE)
+    command = list(args.command or [])
+    if command and command[0] == "--":
+        command = command[1:]
+    if not command:
+        raise Refused(
+            ["缺少要执行的命令：在 -- 之后给出"],
+            action="执行变更",
+            hint="例：run --intent 规范化数据 --backup … --verify … --rollback … --scope record-only -- ./migrate.py",
+        )
+    spec = RunSpec(
+        intent=args.intent,
+        command=command,
+        rollback=args.rollback,
+        scope=args.scope,
+        kind=args.kind or "change",
+        precheck=_split_command(args.precheck),
+        expect_hits=args.expect_hits,
+        backup_command=_split_command(args.backup),
+        backup_to=args.backup_to,
+        verify_command=_split_command(args.verify),
+        gates=list(args.gate or []),
+        approved_by=args.approved_by or "",
+        by=args.by or "",
+        timeout=args.timeout,
+        cwd=args.cwd,
+        execute=args.execute,
+        receipt_dir=args.receipt_dir,
+        log_dir=args.log_dir,
+    )
+    outcome = run_pipeline.run(spec, cfg, store)
+
+    printer = ok if outcome.exit_code == 0 else bad
+    printer(f"{outcome.conclusion}：{outcome.message}")
+    print(f"  工单：{outcome.ticket_id}")
+    print(f"  回执：{outcome.receipt_path}")
+    print(f"  事实源：{store.path}（{outcome.events_written} 个事件）")
+    if outcome.backup_sha256:
+        print(f"  备份指纹：sha256 {outcome.backup_sha256[:16]}…（{outcome.backup_size} 字节）")
+    if not args.execute and outcome.exit_code == 0:
+        print("  提示：这是干跑。加 --execute 才真正执行。")
+    print(
+        "  台账：python3 cli.py ledger --store "
+        f"{shlex.quote(store.path)} --out 台账.md"
+    )
+    return outcome.exit_code
+
+
+def cmd_ledger(args) -> int:
+    cfg = _run_cfg(args)
+    store = Store(getattr(args, "store", None) or DEFAULT_RUN_STORE)
+    events = store.read_events()
+    rows = ledger_mod.build_rows(cfg, events)
+    text = ledger_mod.render_markdown(cfg, rows)
+    if args.out:
+        write_text(args.out, text)
+        totals = ledger_mod.totals(rows)
+        ok(f"台账已生成：{args.out}（{totals['count']} 条工单，约 {totals['hours']} 小时）")
+    else:
+        print(text)
+    return 0
 
 
 def cmd_report(args) -> int:
@@ -934,6 +1016,31 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("--id", required=True, help="工单号")
     sub.set_defaults(func=cmd_sla)
 
+    sub = subparsers.add_parser("run", parents=[common], help="危险操作回执：预检→备份→执行→回读（默认干跑）")
+    sub.add_argument("--intent", required=True, help="这次变更要做什么（写进回执与台账）")
+    sub.add_argument("--precheck", help="只读预检命令（字符串，空格切分，不经 shell）")
+    sub.add_argument("--expect-hits", dest="expect_hits", type=int, help="预检期望命中数")
+    sub.add_argument("--backup", help="备份命令")
+    sub.add_argument("--backup-to", dest="backup_to", help="备份产物路径（必须存在且非空）")
+    sub.add_argument("--verify", help="回读命令（exit 0 才算完成）")
+    sub.add_argument("--rollback", required=True, help="回滚方案（写进回执与台账）")
+    sub.add_argument("--scope", required=True, help="影响范围档位 id")
+    sub.add_argument("--kind", default="change", help="变更类型 id")
+    sub.add_argument("--gate", action="append", default=[], help="批准点 id，可重复")
+    sub.add_argument("--approved-by", dest="approved_by", help="批准人（有批准点时必须给）")
+    sub.add_argument("--by", help="执行人")
+    sub.add_argument("--timeout", type=int, default=600, help="每个命令的超时秒数")
+    sub.add_argument("--cwd", help="命令的工作目录")
+    sub.add_argument("--execute", action="store_true", help="真正执行；不加只做预检+备份（干跑）")
+    sub.add_argument("--receipt-dir", dest="receipt_dir", default="receipts", help="回执输出目录")
+    sub.add_argument("--log-dir", dest="log_dir", default=os.path.join("receipts", "logs"), help="命令输出日志目录")
+    sub.add_argument("command", nargs=argparse.REMAINDER, help="在 -- 之后的命令")
+    sub.set_defaults(func=cmd_run)
+
+    sub = subparsers.add_parser("ledger", parents=[common], help="从事实源渲染台账视图")
+    sub.add_argument("--out", help="写入文件（不给则打印）")
+    sub.set_defaults(func=cmd_ledger)
+
     sub = subparsers.add_parser("report", parents=[common], help="从事实源生成报告（数字带出处，交付前自动扫描）")
     sub.add_argument("--month", help="只统计某月建档的工单，如 2026-12")
     sub.add_argument("--out", help="输出文件路径（不给则打印到终端）")
@@ -969,7 +1076,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (Refused, ConfigError, StoreError, AdapterError) as exc:
+    except (Refused, ConfigError, StoreError, AdapterError, RunnerError) as exc:
         return failure(exc)
 
 

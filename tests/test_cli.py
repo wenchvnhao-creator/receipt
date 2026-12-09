@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -367,6 +368,76 @@ class CliTests(unittest.TestCase):
         result = run("report", "--store", self.store, "--format", "docx")
         self.assertEqual(result.returncode, 1)
         self.assertIn("必须用 --out", result.stderr)
+
+    def _run_args(self, data, backup, extra=()):
+        py = sys.executable
+        return [
+            "run",
+            "--store", os.path.join(self.tmp.name, "receipts.jsonl"),
+            "--receipt-dir", os.path.join(self.tmp.name, "receipts"),
+            "--log-dir", os.path.join(self.tmp.name, "logs"),
+            "--intent", "规范化示例数据",
+            "--precheck", f"{py} examples/run/precheck.py {data}",
+            "--expect-hits", "1",
+            "--backup", f"{py} examples/run/backup.py {data} {backup}",
+            "--backup-to", backup,
+            "--verify", f"{py} examples/run/verify.py {data}",
+            "--rollback", "按备份文件复制回去",
+            "--scope", "record-only",
+            *extra,
+            "--", py, "examples/run/migrate.py", data,
+        ]
+
+    def _prepare_run_data(self):
+        data = os.path.join(self.tmp.name, "data.json")
+        shutil.copyfile(os.path.join(ROOT, "examples", "run", "data.json"), data)
+        return data, os.path.join(self.tmp.name, "backup.json")
+
+    def test_run_dry_run_then_execute(self):
+        data, backup = self._prepare_run_data()
+        dry = run(*self._run_args(data, backup))
+        self.assertEqual(dry.returncode, 0, dry.stderr)
+        self.assertIn("干跑", dry.stdout)
+        with open(data, encoding="utf-8") as handle:
+            self.assertIn("bad name", handle.read())  # 干跑不该改动数据
+
+        executed = run(*self._run_args(data, backup, extra=("--execute", "--approved-by", "王工", "--by", "ops")))
+        self.assertEqual(executed.returncode, 0, executed.stderr)
+        self.assertIn("成功闭环", executed.stdout)
+        with open(data, encoding="utf-8") as handle:
+            self.assertIn("bad_name", handle.read())
+
+        ledger_out = os.path.join(self.tmp.name, "台账.md")
+        rendered = run(
+            "ledger",
+            "--store", os.path.join(self.tmp.name, "receipts.jsonl"),
+            "--out", ledger_out,
+        )
+        self.assertEqual(rendered.returncode, 0, rendered.stderr)
+        with open(ledger_out, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("命令行", text)
+        self.assertIn("已完成", text)
+
+    def test_run_without_command_is_refused(self):
+        result = run("run", "--intent", "空命令", "--rollback", "x", "--scope", "record-only")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("缺少要执行的命令", result.stderr)
+
+    def test_run_missing_evidence_is_refused(self):
+        data, _backup = self._prepare_run_data()
+        result = run(
+            "run",
+            "--store", os.path.join(self.tmp.name, "receipts.jsonl"),
+            "--receipt-dir", os.path.join(self.tmp.name, "receipts"),
+            "--log-dir", os.path.join(self.tmp.name, "logs"),
+            "--intent", "缺证据",
+            "--rollback", "x",
+            "--scope", "record-only",
+            "--", sys.executable, "-c", "print('should not run')",
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("缺少必要证据", result.stderr)
 
     def test_bad_config_exits_two(self):
         broken = os.path.join(self.tmp.name, "broken.json")

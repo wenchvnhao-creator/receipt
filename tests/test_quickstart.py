@@ -40,10 +40,15 @@ class QuickstartTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, (result.stdout + result.stderr)[-3000:])
             self.assertIn("全链跑通", result.stdout)
-            for name in ("月报.md", "月报.docx", "tickets.jsonl"):
+            for name in ("月报.md", "月报.docx", "tickets.jsonl", "台账.md", "receipts", "receipts.jsonl"):
                 self.assertTrue(
                     os.path.exists(os.path.join(work, name)), f"缺少产物：{name}"
                 )
+            receipt_dir = os.path.join(work, "receipts")
+            self.assertTrue(
+                any(name.endswith(".md") for name in os.listdir(receipt_dir)),
+                "缺少回执文件",
+            )
             with open(os.path.join(work, "月报.md"), encoding="utf-8") as handle:
                 report = handle.read()
             self.assertIn("数字出处", report)
