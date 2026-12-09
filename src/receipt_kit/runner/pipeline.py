@@ -12,15 +12,15 @@ from __future__ import annotations
 import os
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
-from core import gate as gate_mod
-from core import schema
-from core.clock import now_iso
-from core.config import Config
-from core.errors import Refused, StoreError
-from core.store import Store
-from runner.exec import RunnerError, run_argv, sha256_file
-from runner.receipt import render_receipt
-from runner.types import (
+from receipt_kit.core import gate as gate_mod
+from receipt_kit.core import schema
+from receipt_kit.core.clock import now_iso
+from receipt_kit.core.config import Config
+from receipt_kit.core.errors import Refused, StoreError
+from receipt_kit.core.store import Store
+from receipt_kit.runner.exec import RunnerError, run_argv, sha256_file
+from receipt_kit.runner.receipt import render_receipt
+from receipt_kit.runner.types import (
     EXIT_COMMAND,
     EXIT_ENV,
     EXIT_OK,

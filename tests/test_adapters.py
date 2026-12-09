@@ -5,8 +5,8 @@ from __future__ import annotations
 import unittest
 
 import support
-from adapters import AdapterError, convert
-from core.parser import ParseError, parse_messages
+from receipt_kit.adapters import AdapterError, convert
+from receipt_kit.core.parser import ParseError, parse_messages
 
 
 class CsvTests(unittest.TestCase):

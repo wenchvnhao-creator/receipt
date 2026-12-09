@@ -18,6 +18,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CLI = os.path.join(ROOT, "cli.py")
 CONFIG = os.path.join(ROOT, "config", "default.zh-CN.json")
 
+import support  # noqa: E402  （确保 src/ 在 sys.path 上）
+from receipt_kit import __version__  # noqa: E402
+
 
 def run(*args, cwd=None):
     return subprocess.run(
@@ -444,7 +447,7 @@ class CliTests(unittest.TestCase):
     def test_version_flag(self):
         result = run("--version")
         self.assertEqual(result.returncode, 0)
-        self.assertIn("receipt 0.5.1", result.stdout)
+        self.assertIn(f"receipt {__version__}", result.stdout)
 
     def test_bad_config_exits_two(self):
         broken = os.path.join(self.tmp.name, "broken.json")

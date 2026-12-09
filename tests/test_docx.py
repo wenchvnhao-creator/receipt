@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 import support
-from report import docx, render
+from receipt_kit.report import docx, render
 
 PHONE = "13800138000"
 

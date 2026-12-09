@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "locale": "zh-CN",
+  "project": "receipt",
+  "_comment": "通用口径：不绑任何行业。run 子命令默认用它，开箱即用；换成自己的业务时再复制修改。",
+  "states": {
+    "intake": "已登记",
+    "precheck": "已预检",
+    "backup": "已备份",
+    "ready": "待执行",
+    "executed": "已执行",
+    "verified": "已回读",
+    "ledgered": "已入账",
+    "closed": "已闭环",
+    "blocked": "待批准"
+  },
+  "fields": {
+    "object_id": "变更号",
+    "kind": "变更类型",
+    "source": "来源",
+    "original_text": "意图与命令",
+    "read_scope": "预检命令",
+    "expected_hits": "预检命中数",
+    "backup_path": "备份文件",
+    "change_plan": "执行命令",
+    "rollback_plan": "回滚方案",
+    "scope": "影响范围",
+    "executor": "执行人",
+    "executed_at": "执行时间",
+    "verify_result": "回读结论",
+    "ledger_ref": "回执路径",
+    "result": "处理结果",
+    "asked_at": "开始时间",
+    "replied_at": "结束时间"
+  },
+  "sources": {
+    "cli": "命令行",
+    "pipeline": "流水线",
+    "manual": "人工登记"
+  },
+  "results": {
+    "resolved": "已完成",
+    "failed": "失败",
+    "abandoned": "放弃",
+    "transferred": "转交"
+  },
+  "kinds": {
+    "change": "变更",
+    "migration": "迁移",
+    "cleanup": "清理",
+    "rollback": "回滚"
+  },
+  "gates": {
+    "write": {
+      "label": "写生产数据",
+      "approverRole": "变更负责人"
+    },
+    "deploy": {
+      "label": "线上部署",
+      "approverRole": "值班负责人"
+    }
+  },
+  "scopeLevels": [
+    {
+      "id": "record-and-snapshot",
+      "label": "改数据并留快照"
+    },
+    {
+      "id": "record-only",
+      "label": "只改数据"
+    },
+    {
+      "id": "no-change",
+      "label": "不改数据"
+    }
+  ],
+  "thresholds": {
+    "firstResponseMinutes": 10
+  },
+  "timezone": "+08:00",
+  "classify": {
+    "objectPattern": "(?:变更|change)[- ]?([A-Za-z0-9][A-Za-z0-9-]{2,})",
+    "objectLabel": "变更号",
+    "rules": [
+      {
+        "kind": "rollback",
+        "keywords": ["回滚", "rollback", "revert"]
+      },
+      {
+        "kind": "cleanup",
+        "keywords": ["清理", "cleanup", "purge"]
+      }
+    ],
+    "defaultKind": "change"
+  },
+  "redaction": {
+    "nameLabelTemplate": "对象{n}",
+    "strategies": {
+      "id_card": "mask",
+      "phone": "mask",
+      "name": "label"
+    }
+  },
+  "report": {
+    "title": "变更回执月报"
+  }
+}

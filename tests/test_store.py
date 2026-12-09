@@ -10,9 +10,9 @@ import tempfile
 import unittest
 
 import support
-from core.clock import require_iso
-from core.errors import StoreError
-from core.store import Store, StoreIntegrityError
+from receipt_kit.core.clock import require_iso
+from receipt_kit.core.errors import StoreError
+from receipt_kit.core.store import Store, StoreIntegrityError
 
 
 def event(kind="note", ticket="T-0001", at="2026-12-09T10:00:00+08:00", **extra):
@@ -156,8 +156,8 @@ class AppendTests(unittest.TestCase):
     def test_concurrent_appends_are_serialized(self):
         script = (
             "import sys;"
-            f"sys.path.insert(0, {support.ROOT!r});"
-            "from core.store import Store;"
+            f"sys.path.insert(0, {support.SRC!r});"
+            "from receipt_kit.core.store import Store;"
             "s = Store(sys.argv[1]);"
             "[s.append({'type': 'note', 'ticket': 'T', 'n': i}) for i in range(5)]"
         )

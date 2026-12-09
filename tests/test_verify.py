@@ -5,8 +5,8 @@ from __future__ import annotations
 import unittest
 
 import support
-from core import redact, verify
-from core.errors import Refused
+from receipt_kit.core import redact, verify
+from receipt_kit.core.errors import Refused
 
 VALID_ID = "110101199001011237"
 PHONE = "13800138000"

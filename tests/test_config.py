@@ -8,8 +8,8 @@ import tempfile
 import unittest
 
 import support
-from core import gate
-from core.config import ConfigError, config_from_dict, load_config
+from receipt_kit.core import gate
+from receipt_kit.core.config import ConfigError, config_from_dict, load_config
 
 
 def base_config():
@@ -131,6 +131,15 @@ class ConfigSwapTests(unittest.TestCase):
         events = support.append_transition(events, cfg, "ledgered", {"ledger_ref": "结算单 S-778"})
         events = support.append_transition(events, cfg, "closed", {"result": "finished"})
         self.assertEqual(support.replay(events).status, "closed")
+
+    def test_package_config_copies_are_in_sync(self):
+        """仓库根 config/ 与包内 src/receipt_kit/config/ 必须逐字一致，防止两份漂移。"""
+        for name in ("default.zh-CN.json", "generic.zh-CN.json", "sample.cleaning.json"):
+            with open(os.path.join(support.ROOT, "config", name), encoding="utf-8") as left:
+                root_text = left.read()
+            with open(os.path.join(support.ROOT, "src", "receipt_kit", "config", name), encoding="utf-8") as right:
+                package_text = right.read()
+            self.assertEqual(root_text, package_text, f"{name} 两份副本不一致")
 
     def test_same_state_means_different_words(self):
         default = support.default_cfg()

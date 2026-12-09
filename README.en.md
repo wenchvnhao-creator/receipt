@@ -185,7 +185,7 @@ The two most valuable rules:
 ## One codebase, many domains
 
 Every business word lives in config: state labels, ticket kinds, sources, results, approval points, scope tiers,
-thresholds. The same `core/` runs a completely different vocabulary:
+thresholds. The same `src/receipt_kit/core/` runs a completely different vocabulary:
 
 ```bash
 python3 cli.py config
@@ -221,18 +221,20 @@ Scripts and CI should read the exit code, not the checkmarks in the output.
 ## Layout
 
 ```
-runner/         execution layer: run (precheck→backup→execute→verify) + receipt rendering (only layer allowed to spawn processes)
-core/           mechanisms: config / schema / store / gate / clock / errors
-                plus redact, verify, parser, classifier, sla, provenance
-report/         outputs: scan (delivery gate), render (Markdown/text/JSON), docx (OOXML), ledger (view)
-tools/          release check (private terms + PII) and the synthetic benchmark (eval.py)
-adapters/       csv / jsonl exports → unified chat text
-cli.py          command line entry point
-config/         domain presets: default.zh-CN.json, sample.cleaning.json, generic.zh-CN.json
-tests/          308 tests, focused on "refuse when you must" and "catch when you must"
-examples/       synthetic demos (state machine, chat logs, risky operation, address-change drill)
-quickstart.sh   one command end-to-end run, offline, no dependencies
-docs/           decisions, per-milestone acceptance notes
+src/receipt_kit/          the only top-level package installed (no `core` / `report` namespace pollution)
+├── core/                 mechanisms: config / schema / store / gate / clock / errors
+│                         plus redact, verify, parser, classifier, sla, provenance
+├── report/               outputs: scan (delivery gate), render (Markdown/text/JSON), docx, ledger
+├── runner/               execution: the four-stage run pipeline + receipt rendering (only layer allowed to spawn processes)
+├── adapters/             csv / jsonl exports → unified chat text
+├── cli.py                CLI implementation
+└── config/               packaged presets (byte-identical to repo-root config/, asserted by a test)
+cli.py                    zero-install entry point (3-line shim; `python3 cli.py ...` still works)
+config/                   presets: default.zh-CN.json, sample.cleaning.json, generic.zh-CN.json
+tools/                    release check (private terms + PII), synthetic benchmark (eval.py), MANIFEST generator
+tests/                    317 tests, focused on "refuse when you must" and "catch when you must"
+examples/                 synthetic demos (state machine, chat logs, risky operation, address-change drill)
+quickstart.sh             one command end-to-end, offline, no dependencies
 ```
 
 ## Status

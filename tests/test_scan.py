@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 import support
-from report import scan
+from receipt_kit.report import scan
 
 VALID_ID = "110101199001011237"
 PHONE = "13800138000"

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import List, Optional, Sequence
 
-from runner.exec import CommandResult
+from receipt_kit.runner.exec import CommandResult
 
 EXIT_OK = 0
 EXIT_REFUSED = 1

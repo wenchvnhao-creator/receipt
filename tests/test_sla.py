@@ -5,9 +5,9 @@ from __future__ import annotations
 import unittest
 
 import support
-from core import classifier, sla
-from core.parser import parse_messages
-from core.sla import SlaError
+from receipt_kit.core import classifier, sla
+from receipt_kit.core.parser import parse_messages
+from receipt_kit.core.sla import SlaError
 
 CHAT = (
     "2026-12-09 10:02 老师：视频顺序错了，麻烦改一下（准考证 KS-0001）\n"

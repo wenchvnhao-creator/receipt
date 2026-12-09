@@ -15,7 +15,7 @@ import io
 import zipfile
 from typing import Iterable, List, Optional, Sequence
 
-from report.render import ReportModel
+from receipt_kit.report.render import ReportModel
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 CONTENT_TYPES = (

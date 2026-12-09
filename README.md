@@ -291,7 +291,7 @@ python3 cli.py --config config/sample.cleaning.json config   # 家政保洁派�
 ```
 
 `config/sample.cleaning.json` 是与 `default.zh-CN.json` 完全不同的一套词汇（接单/看现场/派工/回访/完工），
-用同一份 `core/` 跑同一条状态机——测试 `tests/test_config.py::ConfigSwapTests` 就在断言这件事。
+用同一份 `src/receipt_kit/core/` 跑同一条状态机——测试 `tests/test_config.py::ConfigSwapTests` 就在断言这件事。
 
 ## 事实源与安全
 
@@ -318,22 +318,20 @@ python3 cli.py --config config/sample.cleaning.json config   # 家政保洁派�
 ## 目录结构
 
 ```
-runner/         执行层：run（预检→备份→执行→回读）+ 回执渲染（唯一允许 subprocess 的层）
-core/           机制层：config / schema / store / gate / clock / errors
-                M1 新增 redact（脱敏后端）、verify（反向核查）
-                M2 新增 parser（聊天解析）、classifier（类型判定）、sla（时间指标）
-                M3 新增 provenance（数字 → 事件 → 原始消息）
-report/         产出层：scan（交付前门禁）、render（Markdown/文本/JSON）、docx（OOXML）、ledger（台账视图）
-tools/          发布前自检（客户标识 + PII）、合成语料评测（eval.py）
-adapters/       接入层：csv / jsonl 导出格式 → 统一聊天文本
-cli.py          命令行入口：demo/new/advance/approve/show/list/integrity/rollback/redact/verify/scan
-config/         口径配置：default.zh-CN.json、sample.cleaning.json、generic.zh-CN.json（run 默认）
-tests/          308 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出来"
-examples/demo/  demo 生成的沙箱（可随时删除）
-examples/chat/  合成聊天样例（draft/ingest/convert 可直接用）
-examples/run/   合成危险操作示例（预检/备份/迁移/回读）
-quickstart.sh   一条命令跑通全链（无网络、无依赖）
-docs/           决策记录、M0/M1 验收对照
+src/receipt_kit/          安装后唯一的顶级包（不再污染 core / report / runner 命名空间）
+├── core/                 机制层：config / schema / store / gate / clock / errors
+│                         以及 redact、verify、parser、classifier、sla、provenance
+├── report/               产出层：scan（交付门禁）、render（Markdown/文本/JSON）、docx、ledger
+├── runner/               执行层：run 四段编排 + 回执渲染（唯一允许 subprocess 的层）
+├── adapters/             接入层：csv / jsonl 导出格式 → 统一聊天文本
+├── cli.py                命令行实现
+└── config/               随包配置（与仓库根 config/ 字节一致，测试保证）
+cli.py                    零安装入口（3 行 shim，保留 `python3 cli.py ...` 用法）
+config/                   口径配置：default.zh-CN.json、sample.cleaning.json、generic.zh-CN.json
+tools/                    发布前自检（客户标识 + PII）、合成语料评测（eval.py）、MANIFEST 生成
+tests/                    317 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出"
+examples/                 合成示例（状态机、聊天记录、危险操作、地址修改演练）
+quickstart.sh             一条命令跑通全链（无网络、无依赖）
 ```
 
 ## 当前进度

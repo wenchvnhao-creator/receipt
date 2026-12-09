@@ -5,8 +5,8 @@ from __future__ import annotations
 import unittest
 
 import support
-from core import gate, schema
-from core.errors import Refused
+from receipt_kit.core import gate, schema
+from receipt_kit.core.errors import Refused
 
 
 def ready_with_gate(cfg, gates=None):

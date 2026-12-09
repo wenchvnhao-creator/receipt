@@ -26,13 +26,14 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if ROOT not in sys.path:
-    sys.path.insert(0, ROOT)
+SRC = os.path.join(ROOT, "src")
+if SRC not in sys.path:
+    sys.path.insert(0, SRC)
 
-from core.config import load_config  # noqa: E402
-from core.store import Store  # noqa: E402
-from runner import pipeline  # noqa: E402
-from runner.types import EXIT_COMMAND, EXIT_OK, EXIT_REFUSED, RunSpec  # noqa: E402
+from receipt_kit.core.config import load_config  # noqa: E402
+from receipt_kit.core.store import Store  # noqa: E402
+from receipt_kit.runner import pipeline  # noqa: E402
+from receipt_kit.runner.types import EXIT_COMMAND, EXIT_OK, EXIT_REFUSED, RunSpec  # noqa: E402
 
 GENERIC = os.path.join(ROOT, "config", "generic.zh-CN.json")
 PY = sys.executable

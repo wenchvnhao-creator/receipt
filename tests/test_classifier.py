@@ -5,8 +5,8 @@ from __future__ import annotations
 import unittest
 
 import support
-from core.classifier import classify_message, draft_messages
-from core.parser import parse_messages
+from receipt_kit.core.classifier import classify_message, draft_messages
+from receipt_kit.core.parser import parse_messages
 
 
 def make_messages(text, **kwargs):

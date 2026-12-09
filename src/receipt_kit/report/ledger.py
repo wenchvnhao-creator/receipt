@@ -13,9 +13,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Sequence
 
-from core import provenance as prov
-from core.config import Config
-from core.provenance import excerpt
+from receipt_kit.core import provenance as prov
+from receipt_kit.core.config import Config
+from receipt_kit.core.provenance import excerpt
 
 HEADER = (
     "| 日期 | 来源 | 问题 | 处理（范围→变更→验证→备份/回滚） | 结果 | 变更 | 耗时 |",

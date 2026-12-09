@@ -9,14 +9,18 @@ import sys
 import unittest
 
 import support
-from core import __version__
+from receipt_kit import __version__
 
 
 class VersionTests(unittest.TestCase):
     def test_setup_cfg_matches_code(self):
         parser = configparser.ConfigParser()
         parser.read(os.path.join(support.ROOT, "setup.cfg"), encoding="utf-8")
-        self.assertEqual(parser["metadata"]["version"], __version__)
+        declared = parser["metadata"]["version"]
+        if declared.startswith("attr:"):
+            self.assertEqual(declared.replace(" ", ""), "attr:receipt_kit.__version__")
+        else:
+            self.assertEqual(declared, __version__)
 
     def test_cli_version_uses_same_value(self):
         result = subprocess.run(

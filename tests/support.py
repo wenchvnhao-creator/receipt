@@ -6,11 +6,13 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if ROOT not in sys.path:
-    sys.path.insert(0, ROOT)
+SRC = os.path.join(ROOT, "src")
+for path in (SRC, ROOT):
+    if path not in sys.path:
+        sys.path.insert(0, path)
 
-from core import schema  # noqa: E402
-from core.config import load_config  # noqa: E402
+from receipt_kit.core import schema  # noqa: E402
+from receipt_kit.core.config import load_config  # noqa: E402
 
 DEFAULT_CONFIG = os.path.join(ROOT, "config", "default.zh-CN.json")
 CLEANING_CONFIG = os.path.join(ROOT, "config", "sample.cleaning.json")

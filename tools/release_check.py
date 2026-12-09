@@ -22,10 +22,11 @@ from pathlib import Path
 from typing import Iterable, List, Optional, Sequence, Set, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+SRC = ROOT / "src"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
 
-from core.redact import find_id_cards, find_phones  # noqa: E402
+from receipt_kit.core.redact import find_id_cards, find_phones  # noqa: E402
 
 SKIP_DIRS = {
     ".git",

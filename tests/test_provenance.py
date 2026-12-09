@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 
 import support
-from core import provenance as prov
+from receipt_kit.core import provenance as prov
 
 
 def opened(seq, ticket, at="2026-12-09T10:02:00+08:00", text="视频顺序错了", asked="2026-12-09T10:02:00+08:00"):

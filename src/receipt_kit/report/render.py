@@ -14,11 +14,11 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from core import provenance as prov
-from core import redact as redact_mod
-from core import sla as sla_mod
-from core.config import Config
-from core.provenance import Citation, NumberRef
+from receipt_kit.core import provenance as prov
+from receipt_kit.core import redact as redact_mod
+from receipt_kit.core import sla as sla_mod
+from receipt_kit.core.config import Config
+from receipt_kit.core.provenance import Citation, NumberRef
 
 
 @dataclass(frozen=True)

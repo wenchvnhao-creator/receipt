@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
-from core.redact import find_id_cards, find_phones, validate_names
+from receipt_kit.core.redact import find_id_cards, find_phones, validate_names
 
 FAIL = "FAIL"
 WARN = "WARN"
@@ -144,11 +144,11 @@ def _findings_for_line(
         break
 
     for _start, _end, value in find_id_cards(line):
-        from core.redact import mask_value
+        from receipt_kit.core.redact import mask_value
 
         add(FAIL, "id_card", f"疑似身份证号 {mask_value('id_card', value)}")
     for _start, _end, value in find_phones(line):
-        from core.redact import mask_value
+        from receipt_kit.core.redact import mask_value
 
         add(FAIL, "phone", f"疑似手机号 {mask_value('phone', value)}")
 

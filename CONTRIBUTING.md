@@ -14,9 +14,10 @@ python3 cli.py scan --selftest              # 交付门禁自测
 
 1. **拒绝路径优先**：这个项目的价值在「该拒绝时一定拒绝」。新增能力时，先想清楚它缺证据时应该拒绝什么，
    再用测试把拒绝固定下来。
-2. **核心层保持纯净**：`core/` 不得联网、不得起子进程、不得引入第三方包（`tests/test_purity.py` 会拦）。
-   需要执行外部命令的代码放 `runner/`。
-3. **业务语义只进配置**：行业词汇、状态显示名、阈值、批准点都在 `config/`，`core/` 里不写。
+2. **核心层保持纯净**：`src/receipt_kit/core/` 不得联网、不得起子进程、不得引入第三方包（`tests/test_purity.py` 会拦）。
+   包是单一顶级 `receipt_kit`（src 布局）；不要再往 site-packages 里塞 `core`/`report` 这类通用包名。
+   需要执行外部命令的代码放 `src/receipt_kit/runner/`。
+3. **业务语义只进配置**：行业词汇、状态显示名、阈值、批准点都在 `config/`，`src/receipt_kit/core/` 里不写。
 4. **测试数据必须合成**：不得提交真实姓名、证件号、手机号、客户系统细节。合成值登记进 `tools/pii-allowlist.txt`。
 
 ## 提交

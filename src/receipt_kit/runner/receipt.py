@@ -11,9 +11,9 @@ from __future__ import annotations
 import shlex
 from typing import Any, Dict, List, Sequence
 
-from core.config import Config
-from report import ledger as ledger_mod
-from runner.types import RunOutcome, RunSpec, Stage
+from receipt_kit.core.config import Config
+from receipt_kit.report import ledger as ledger_mod
+from receipt_kit.runner.types import RunOutcome, RunSpec, Stage
 
 
 def _command_text(argv: Sequence[str], limit: int = 64) -> str:

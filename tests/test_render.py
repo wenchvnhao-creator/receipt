@@ -6,7 +6,7 @@ import json
 import unittest
 
 import support
-from report import render
+from receipt_kit.report import render
 
 PHONE = "13800138000"
 ID_CARD = "110101199001011237"

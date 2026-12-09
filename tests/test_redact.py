@@ -5,8 +5,8 @@ from __future__ import annotations
 import unittest
 
 import support
-from core import redact
-from core.redact import RedactError
+from receipt_kit.core import redact
+from receipt_kit.core.redact import RedactError
 
 VALID_ID = "110101199001011237"
 INVALID_ID = "110101199001011234"  # 校验位不对：18 位但应是准考证号一类

@@ -465,6 +465,41 @@ def load_config(path: str) -> Config:
     return config_from_dict(data, path=path)
 
 
+def _has_default(path: str) -> bool:
+    return os.path.isfile(os.path.join(path, "default.zh-CN.json"))
+
+
+def config_dir() -> str:
+    """配置目录：环境变量 → 包内（安装后）→ 仓库根（源码运行）。"""
+    env = os.environ.get("RECEIPT_CONFIG_DIR")
+    if env:
+        if not _has_default(env):
+            raise ConfigError(f"RECEIPT_CONFIG_DIR 指向的目录里没有 default.zh-CN.json：{env}")
+        return env
+
+    # 1) 源码运行：向上找**仓库根**（以 pyproject.toml / setup.cfg 为标记），用仓库根的 config/
+    #    这样用户改 config/ 立刻生效，不会被包内副本遮住。
+    current = os.path.dirname(os.path.abspath(__file__))
+    while True:
+        candidate = os.path.join(current, "config")
+        marker = any(os.path.isfile(os.path.join(current, name)) for name in ("pyproject.toml", "setup.cfg"))
+        if marker and _has_default(candidate):
+            return candidate
+        parent = os.path.dirname(current)
+        if parent == current:
+            break
+        current = parent
+
+    # 2) 安装后：receipt_kit/config（随包数据）
+    packaged = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config")
+    if _has_default(packaged):
+        return packaged
+
+    raise ConfigError(
+        "找不到配置目录：安装包内没有 config/，当前目录以上也没有。"
+        "请设置 RECEIPT_CONFIG_DIR，或用 --config 指定配置文件。"
+    )
+
+
 def default_config_path() -> str:
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    return os.path.join(here, "config", "default.zh-CN.json")
+    return os.path.join(config_dir(), "default.zh-CN.json")

@@ -14,11 +14,11 @@ import tempfile
 import unittest
 
 import support
-from core.config import load_config
-from core.store import Store
-from report import ledger as ledger_mod
-from runner import pipeline
-from runner.types import EXIT_COMMAND, EXIT_OK, EXIT_REFUSED, RunSpec
+from receipt_kit.core.config import load_config
+from receipt_kit.core.store import Store
+from receipt_kit.report import ledger as ledger_mod
+from receipt_kit.runner import pipeline
+from receipt_kit.runner.types import EXIT_COMMAND, EXIT_OK, EXIT_REFUSED, RunSpec
 
 GENERIC = os.path.join(support.ROOT, "config", "generic.zh-CN.json")
 DRILL = os.path.join(support.ROOT, "examples", "address-change")

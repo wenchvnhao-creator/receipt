@@ -15,7 +15,7 @@ import io
 import json
 from typing import Callable, Dict, List, Sequence
 
-from core.parser import parse_messages
+from receipt_kit.core.parser import parse_messages
 
 
 class AdapterError(ValueError):

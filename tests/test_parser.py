@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 
 import support
-from core.parser import UNKNOWN_SPEAKER, ParseError, parse_messages, extract_object
+from receipt_kit.core.parser import UNKNOWN_SPEAKER, ParseError, parse_messages, extract_object
 
 
 class FormatTests(unittest.TestCase):
