@@ -501,47 +501,60 @@ def cmd_ingest(args) -> int:
     drafts, skipped = classifier.draft_messages(cfg, messages)
     events = store.read_events()
 
-    created = []
+    # N16：批量操作逐条处理，成功与失败都列明细，不静默、不半途而废
+    created: List[tuple] = []
+    duplicated: List[tuple] = []
+    failed: List[tuple] = []
     for draft in drafts:
         asked = draft.asked_at
-        duplicated = any(
+        is_duplicate = any(
             event.get("type") == "opened"
             and (event.get("data") or {}).get("asked_at") == asked
             and (event.get("data") or {}).get("original_text") == draft.original_text
             for event in events
         )
-        if duplicated:
-            print(f"  · 跳过重复消息（{asked}）")
+        if is_duplicate:
+            duplicated.append((draft, asked))
             continue
-        metrics = sla_mod.draft_sla(cfg, messages, draft)
-        ticket_id = schema.new_ticket_id(events, asked)
-        event = schema.open_ticket(
-            cfg,
-            ticket_id,
-            draft.kind,
-            args.source,
-            draft.original_text,
-            at=asked,
-            by=args.by or "",
-            extra={
-                "object_id": draft.object_id,
-                "asked_at": asked,
-                "replied_at": metrics.replied_at,
-            },
-        )
-        result = store.append(event, at=asked)
+        try:
+            metrics = sla_mod.draft_sla(cfg, messages, draft)
+            ticket_id = schema.new_ticket_id(events, asked)
+            event = schema.open_ticket(
+                cfg,
+                ticket_id,
+                draft.kind,
+                args.source,
+                draft.original_text,
+                at=asked,
+                by=args.by or "",
+                extra={
+                    "object_id": draft.object_id,
+                    "asked_at": asked,
+                    "replied_at": metrics.replied_at,
+                },
+            )
+            result = store.append(event, at=asked)
+        except (Refused, StoreError) as exc:
+            failed.append((draft, str(exc)))
+            continue
         events.append(result.event)
         created.append((ticket_id, draft, metrics))
 
-    if not created:
-        print("没有新建工单" + (f"（跳过 {len(skipped)} 条消息）" if skipped else ""))
-        return 0
-    print(f"已建档 {len(created)} 条工单（事实源：{store.path}）")
-    for ticket_id, draft, metrics in created:
-        print(f"  - {ticket_id}｜{cfg.kind_label(draft.kind)}｜第 {draft.message.line} 行"
-              f"｜{cfg.object_label}：{draft.object_id or '（未识别）'}")
-        print(f"      {metrics.describe()}")
-    return 0
+    print(f"工单批量建档结果：成功 {len(created)} 条，重复 {len(duplicated)} 条，"
+          f"失败 {len(failed)} 条，跳过 {len(skipped)} 条消息")
+    if created:
+        print(f"已建档（事实源：{store.path}）：")
+        for ticket_id, draft, metrics in created:
+            print(f"  - {ticket_id}｜{cfg.kind_label(draft.kind)}｜第 {draft.message.line} 行"
+                  f"｜{cfg.object_label}：{draft.object_id or '（未识别）'}")
+            print(f"      {metrics.describe()}")
+    for draft, asked in duplicated:
+        print(f"  · 重复（第 {draft.message.line} 行 {asked}）：已存在同时间同原话的工单，跳过")
+    for draft, reason in failed:
+        bad(f"第 {draft.message.line} 行建档失败：{reason}")
+    for item in skipped:
+        print(f"  · 未建档（第 {item.message.line} 行 {item.message.speaker}）：{item.reason}")
+    return 1 if failed else 0
 
 
 def cmd_sla(args) -> int:

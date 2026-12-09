@@ -201,7 +201,8 @@ class CliTests(unittest.TestCase):
         )
         ingested = run("ingest", "--in", chat, "--source", "wechat", "--store", self.store)
         self.assertEqual(ingested.returncode, 0, ingested.stderr)
-        self.assertIn("已建档 1 条工单", ingested.stdout)
+        self.assertIn("成功 1 条", ingested.stdout)
+        self.assertIn("T-20261209-001", ingested.stdout)
 
         listed = run("list", "--store", self.store)
         self.assertIn("T-20261209-001", listed.stdout)
@@ -220,8 +221,22 @@ class CliTests(unittest.TestCase):
         self.assertEqual(first.returncode, 0, first.stderr)
         second = run("ingest", "--in", chat, "--source", "wechat", "--store", self.store)
         self.assertEqual(second.returncode, 0, second.stderr)
-        self.assertIn("跳过重复消息", second.stdout)
-        self.assertIn("没有新建工单", second.stdout)
+        self.assertIn("重复 1 条", second.stdout)
+        self.assertIn("成功 0 条", second.stdout)
+
+    def test_ingest_reports_partial_failure_itemized(self):
+        """N16：批量里既有成功也有未建档的，必须逐条列原因。"""
+        chat = self._write(
+            "chat.md",
+            "2026-12-09 10:02 老师：视频顺序错了，麻烦改一下（准考证 KS-0001）\n"
+            "2026-12-09 10:03 老师：谢谢\n",
+        )
+        result = run("ingest", "--in", chat, "--source", "wechat", "--store", self.store)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("成功 1 条", result.stdout)
+        self.assertIn("跳过 1 条消息", result.stdout)
+        self.assertIn("· 未建档（第 2 行 老师）", result.stdout)
+        self.assertIn("不猜", result.stdout)
 
     def test_ingest_unknown_source_is_refused(self):
         chat = self._write("chat.md", "2026-12-09 10:02 老师：视频顺序错了，麻烦改一下\n")
