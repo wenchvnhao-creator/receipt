@@ -61,12 +61,24 @@ def failure(exc: Exception) -> int:
 
 
 # ── 公共装配 ────────────────────────────────────────────────
+def cfg_path(args) -> str:
+    return getattr(args, "config", None) or DEFAULT_CONFIG
+
+
+def store_path(args) -> str:
+    return getattr(args, "store", None) or DEFAULT_STORE
+
+
+def at_value(args):
+    return getattr(args, "at", None)
+
+
 def open_store(args) -> Store:
-    return Store(args.store or DEFAULT_STORE)
+    return Store(store_path(args))
 
 
 def load_cfg(args) -> Config:
-    return load_config(args.config or DEFAULT_CONFIG)
+    return load_config(cfg_path(args))
 
 
 def load_tickets(store: Store) -> Dict[str, schema.Ticket]:
@@ -140,7 +152,7 @@ def cmd_new(args) -> int:
     cfg = load_cfg(args)
     store = open_store(args)
     events = store.read_events()
-    at = args.at or now_iso()
+    at = at_value(args) or now_iso()
     require_iso(at)
     ticket_id = args.id or schema.new_ticket_id(events, at)
     if any(item.get("ticket") == ticket_id for item in events):
@@ -173,7 +185,7 @@ def cmd_advance(args) -> int:
     store = open_store(args)
     ticket = require_ticket(store, args.id)
     evidence = parse_evidence(args.evidence)
-    at = args.at or now_iso()
+    at = at_value(args) or now_iso()
     event = schema.advance(
         cfg, ticket, args.to, evidence=evidence, at=at, by=args.by or ""
     )
@@ -194,7 +206,7 @@ def cmd_approve(args) -> int:
     cfg = load_cfg(args)
     store = open_store(args)
     ticket = require_ticket(store, args.id)
-    at = args.at or now_iso()
+    at = at_value(args) or now_iso()
     event = gate_mod.approval_event(cfg, ticket, args.gate, args.by, at, note=args.note or "")
     result = store.append(event, at=at)
     ok(f"已登记批准：{cfg.gate_label(args.gate)}（{args.by}）")
@@ -291,8 +303,8 @@ def cmd_rollback(args) -> int:
 
 def cmd_demo(args) -> int:
     """全合成数据跑一遍完整链路，并把四条拒绝路径逐条演示出来。"""
-    cfg = load_config(args.config or DEFAULT_CONFIG)
-    demo_dir = os.path.abspath(args.dir or os.path.join(ROOT, "examples", "demo"))
+    cfg = load_config(cfg_path(args))
+    demo_dir = os.path.abspath(getattr(args, "dir", None) or os.path.join(ROOT, "examples", "demo"))
     os.makedirs(os.path.join(demo_dir, "backups"), exist_ok=True)
     store = Store(os.path.join(demo_dir, "tickets.jsonl"))
     # 演示沙箱自带重置：只清理本 demo 自己产生的事实源与其写前备份
@@ -300,7 +312,7 @@ def cmd_demo(args) -> int:
         if name == "tickets.jsonl" or name.startswith("tickets.jsonl."):
             os.remove(os.path.join(demo_dir, name))
 
-    base = args.at or "2026-12-09T10:00:00+08:00"
+    base = at_value(args) or "2026-12-09T10:00:00+08:00"
     require_iso(base)
 
     def stamp(minutes: int) -> str:
@@ -476,17 +488,21 @@ def build_parser() -> argparse.ArgumentParser:
         description="把散落的服务过程，变成有状态、有证据、可溯源、可脱敏的服务记录。",
         epilog="退出码：0 成功 / 1 业务拒绝 / 2 配置或事实源错误",
     )
+    # 顶层一份、子命令一份：子命令用 SUPPRESS，避免把前置的 --config 重置成 None
+    parser.add_argument("--config", help="配置文件路径（默认 config/default.zh-CN.json）")
+    parser.add_argument("--store", help="事实源 JSONL 路径（默认 data/tickets.jsonl）")
+    parser.add_argument("--at", help="指定时间戳（ISO 8601 带时区），主要用于演示与测试")
+
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--config", help="配置文件路径（默认 config/default.zh-CN.json）")
-    common.add_argument("--store", help="事实源 JSONL 路径（默认 data/tickets.jsonl）")
-    common.add_argument("--at", help="指定时间戳（ISO 8601 带时区），主要用于演示与测试")
+    common.add_argument("--config", default=argparse.SUPPRESS, help="配置文件路径")
+    common.add_argument("--store", default=argparse.SUPPRESS, help="事实源 JSONL 路径")
+    common.add_argument("--at", default=argparse.SUPPRESS, help="指定时间戳")
 
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    sub = subparsers.add_parser("demo", help="全合成数据跑通全链并演示拒绝路径")
-    sub.add_argument("--config", help="配置文件路径")
+    sub = subparsers.add_parser("demo", parents=[common], help="全合成数据跑通全链并演示拒绝路径")
+    sub.set_defaults(dir=None)
     sub.add_argument("--dir", help="演示沙箱目录（默认 examples/demo）")
-    sub.add_argument("--at", help="演示起始时间（默认 2026-12-09T10:00:00+08:00）")
     sub.set_defaults(func=cmd_demo)
 
     sub = subparsers.add_parser("config", parents=[common], help="打印当前配置口径")

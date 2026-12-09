@@ -86,6 +86,16 @@ class CliTests(unittest.TestCase):
         self.assertIn("已登记", result.stdout)
         self.assertNotIn("状态：intake", result.stdout)
 
+    def test_global_flags_before_subcommand(self):
+        """--config/--store 放在子命令前后都应生效（README 用的是前置写法）。"""
+        result = run("--config", os.path.join(ROOT, "config", "sample.cleaning.json"), "config")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("深度保洁", result.stdout)
+
+        before = run("--store", self.store, "list")
+        self.assertEqual(before.returncode, 0, before.stderr)
+        self.assertIn("还没有工单", before.stdout)
+
     def test_bad_config_exits_two(self):
         broken = os.path.join(self.tmp.name, "broken.json")
         with open(broken, "w", encoding="utf-8") as handle:
