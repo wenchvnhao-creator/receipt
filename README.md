@@ -37,7 +37,7 @@ python3 cli.py demo
 python3 cli.py new --kind data-change --source wechat \
   --text "老师好，考生 A 的视频顺序错了，麻烦换一下（准考证 KS-0001）"
 
-# 3. 按主链推进：每一步都要带证据
+# 3. 按主链推进：每一步都要带证据（工单号以第 2 步打印出来的为准）
 python3 cli.py advance --id T-20261209-001 --to precheck \
   --evidence "read_scope=select id,seq from video where ticket='KS-0001'" \
   --evidence expected_hits=2
@@ -113,7 +113,7 @@ python3 cli.py --config config/sample.cleaning.json config   # 家政保洁派�
 core/           机制层：config / schema / store / gate / clock / errors
 cli.py          命令行入口（M0 演示）
 config/         口径配置：default.zh-CN.json、sample.cleaning.json
-tests/          79 条测试，重点是"该拒绝时一定拒绝"
+tests/          81 条测试，重点是"该拒绝时一定拒绝"
 examples/demo/  demo 生成的沙箱（可随时删除）
 docs/           决策记录、验收对照
 ```
