@@ -1,0 +1,545 @@
+#!/usr/bin/env python3
+"""servicetrail 命令行：M0 的可运行入口。
+
+退出码约定（便于脚本与 CI 判定，不看输出里的对勾）：
+  0  成功
+  1  业务规则拒绝（缺证据、跳步、批准点未过、备份缺失…）
+  2  配置或事实源错误（配置非法、文件损坏、路径不对）
+
+用法示例：
+  python3 cli.py demo
+  python3 cli.py new --kind data-change --source wechat --text "……"
+  python3 cli.py advance --id T-20261209-001 --to precheck --evidence read_scope="select …" --evidence expected_hits=1
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from typing import Any, Dict, List, Optional
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, ROOT)
+
+from core import gate as gate_mod  # noqa: E402
+from core import schema  # noqa: E402
+from core.clock import now_iso, require_iso  # noqa: E402
+from core.config import Config, ConfigError, load_config, default_config_path  # noqa: E402
+from core.errors import Refused, StoreError  # noqa: E402
+from core.store import Store  # noqa: E402
+
+DEFAULT_STORE = os.path.join(ROOT, "data", "tickets.jsonl")
+DEFAULT_CONFIG = default_config_path()
+
+
+# ── 输出 ────────────────────────────────────────────────────
+def ok(message: str) -> None:
+    print(f"✓ {message}")
+
+
+def bad(message: str) -> None:
+    sys.stdout.flush()
+    print(f"✗ {message}", file=sys.stderr)
+
+
+def line(char: str = "─", width: int = 56) -> None:
+    print(char * width)
+
+
+def failure(exc: Exception) -> int:
+    """把异常翻译成退出码。1=业务拒绝，2=环境错误。"""
+    if isinstance(exc, Refused):
+        bad(str(exc))
+        return 1
+    if isinstance(exc, (ConfigError, StoreError)):
+        bad(str(exc))
+        return 2
+    bad(f"未预期的错误：{exc.__class__.__name__}: {exc}")
+    return 2
+
+
+# ── 公共装配 ────────────────────────────────────────────────
+def open_store(args) -> Store:
+    return Store(args.store or DEFAULT_STORE)
+
+
+def load_cfg(args) -> Config:
+    return load_config(args.config or DEFAULT_CONFIG)
+
+
+def load_tickets(store: Store) -> Dict[str, schema.Ticket]:
+    return schema.index(store.read_events())
+
+
+def require_ticket(store: Store, ticket_id: Optional[str]) -> schema.Ticket:
+    tickets = load_tickets(store)
+    if not tickets:
+        raise Refused(["事实源里还没有任何工单"], action="查找工单", hint="先执行 new 建档")
+    if not ticket_id:
+        raise Refused(
+            [f"需要 --id；现有工单：{', '.join(tickets)}"], action="查找工单"
+        )
+    if ticket_id not in tickets:
+        raise Refused(
+            [f"找不到工单 {ticket_id}；现有工单：{', '.join(tickets)}"], action="查找工单"
+        )
+    return tickets[ticket_id]
+
+
+def parse_evidence(pairs: Optional[List[str]]) -> Dict[str, Any]:
+    evidence: Dict[str, Any] = {}
+    for raw in pairs or []:
+        if "=" not in raw:
+            raise Refused(
+                [f"证据格式不对：{raw!r}，应为 键=值"],
+                action="解析证据",
+                hint="例：--evidence expected_hits=1",
+            )
+        key, value = raw.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+        if not key:
+            raise Refused([f"证据键不能为空：{raw!r}"], action="解析证据")
+        if key == "gates":
+            evidence[key] = gate_mod.normalize_gates(value)
+        elif key in ("expected_hits",):
+            try:
+                evidence[key] = int(value)
+            except ValueError:
+                raise Refused(
+                    [f"{key} 需要整数，收到 {value!r}"], action="解析证据"
+                )
+        else:
+            evidence[key] = value
+    return evidence
+
+
+# ── 命令 ────────────────────────────────────────────────────
+def cmd_config(args) -> int:
+    cfg = load_cfg(args)
+    print(f"配置：{cfg.path}")
+    print(f"项目：{cfg.project}　语言：{cfg.locale}")
+    print("状态（显示名 ← 代码）：")
+    for state in ("intake", "precheck", "backup", "ready", "executed", "verified", "ledgered", "closed", "blocked"):
+        print(f"  {cfg.state_label(state)} ← {state}")
+    print("工单类型：", "、".join(f"{cfg.kind_label(k)}" for k in cfg.kinds))
+    print("来源渠道：", "、".join(f"{cfg.source_label(s)}" for s in cfg.sources))
+    print("处理结果：", "、".join(f"{cfg.result_label(r)}" for r in cfg.results))
+    print("批准点：", "、".join(f"{cfg.gate_label(g)}" for g in cfg.gates))
+    print("影响范围档位（显式声明，无默认值）：")
+    for scope_id in cfg.scope_ids():
+        print(f"  {cfg.scope_label(scope_id)} ← {scope_id}")
+    if cfg.thresholds:
+        print("阈值：", json.dumps(cfg.thresholds, ensure_ascii=False))
+    return 0
+
+
+def cmd_new(args) -> int:
+    cfg = load_cfg(args)
+    store = open_store(args)
+    events = store.read_events()
+    at = args.at or now_iso()
+    require_iso(at)
+    ticket_id = args.id or schema.new_ticket_id(events, at)
+    if any(item.get("ticket") == ticket_id for item in events):
+        raise Refused(
+            [f"工单号 {ticket_id} 已存在；事实源只追加，不允许重新建档覆盖历史"],
+            action="建档",
+            hint="不传 --id，让系统按日期自动编号",
+        )
+    event = schema.open_ticket(
+        cfg,
+        ticket_id,
+        args.kind,
+        args.source,
+        args.text,
+        at=at,
+        by=args.by or "",
+        extra=parse_evidence(args.evidence),
+    )
+    result = store.append(event, at=at)
+    ok(f"已建档 {ticket_id}（{cfg.kind_label(args.kind)}／{cfg.source_label(args.source)}）")
+    print(f"  状态：{cfg.state_label('intake')}")
+    print(f"  事实源：{store.path} 第 {result.line_no} 行")
+    if result.backup_path:
+        print(f"  写前备份：{result.backup_path}")
+    return 0
+
+
+def cmd_advance(args) -> int:
+    cfg = load_cfg(args)
+    store = open_store(args)
+    ticket = require_ticket(store, args.id)
+    evidence = parse_evidence(args.evidence)
+    at = args.at or now_iso()
+    event = schema.advance(
+        cfg, ticket, args.to, evidence=evidence, at=at, by=args.by or ""
+    )
+    result = store.append(event, at=at)
+    ok(
+        f"{ticket.ticket_id}：{cfg.state_label(ticket.status)} → "
+        f"{cfg.state_label(args.to)}"
+    )
+    if result.backup_path:
+        print(f"  写前备份：{result.backup_path}")
+    updated = require_ticket(store, ticket.ticket_id)
+    if updated.status == "blocked":
+        print("  说明：已停在待批准状态，批准补齐后先回到待执行，再继续推进")
+    return 0
+
+
+def cmd_approve(args) -> int:
+    cfg = load_cfg(args)
+    store = open_store(args)
+    ticket = require_ticket(store, args.id)
+    at = args.at or now_iso()
+    event = gate_mod.approval_event(cfg, ticket, args.gate, args.by, at, note=args.note or "")
+    result = store.append(event, at=at)
+    ok(f"已登记批准：{cfg.gate_label(args.gate)}（{args.by}）")
+    print(f"  事实源：{store.path} 第 {result.line_no} 行")
+    if result.backup_path:
+        print(f"  写前备份：{result.backup_path}")
+    pending = gate_mod.pending(ticket.gates, {**ticket.approvals, args.gate: {"approver": args.by}})
+    if pending:
+        print(f"  仍有待批准：{'、'.join(gate_mod.pending_labels(cfg, pending))}")
+    else:
+        print(f"  批准点已齐，可回到{cfg.state_label('ready')}后继续推进")
+    return 0
+
+
+def cmd_show(args) -> int:
+    cfg = load_cfg(args)
+    store = open_store(args)
+    ticket = require_ticket(store, args.id)
+    info = schema.describe(cfg, ticket)
+    line()
+    print(f"工单：{info['ticket']}")
+    print(f"状态：{info['status_label']}")
+    print(f"类型：{info['kind_label']}　来源：{info['source_label']}")
+    if info["scope_label"]:
+        print(f"影响范围：{info['scope_label']}")
+    if info["status"] == "blocked":
+        print(f"下一步：{info['next_state_label']}（需先补齐批准，批准后回到待执行）")
+    elif info["next_state_label"]:
+        print(f"下一步：{info['next_state_label']}")
+    else:
+        print("下一步：无（已闭环）")
+    line()
+    print("证据：")
+    for label, value, key in info["fields"]:
+        if key in ("kind", "source"):
+            continue
+        print(f"  {label}：{value}")
+    if info["gates"]:
+        print("批准点：")
+        for gate_id, label, state in info["gates"]:
+            print(f"  {label}：{state}")
+    print("流转记录：")
+    for event in ticket.history:
+        kind = event.get("type")
+        at = event.get("at", "")
+        if kind == "opened":
+            print(f"  {at}  建档（{cfg.kind_label(str(event.get('data', {}).get('kind', '')))}）")
+        elif kind == "transitioned":
+            print(
+                f"  {at}  {cfg.state_label(str(event.get('from')))} → "
+                f"{cfg.state_label(str(event.get('to')))}"
+            )
+        elif kind == "approved":
+            print(f"  {at}  批准：{cfg.gate_label(str(event.get('gate')))}（{event.get('approver')}）")
+    line()
+    return 0
+
+
+def cmd_list(args) -> int:
+    cfg = load_cfg(args)
+    store = open_store(args)
+    tickets = load_tickets(store)
+    if not tickets:
+        print("（事实源里还没有工单）")
+        return 0
+    print(f"共 {len(tickets)} 条工单　事实源：{store.path}")
+    for ticket_id, ticket in tickets.items():
+        print(
+            f"  {ticket_id}　{cfg.state_label(ticket.status)}　"
+            f"{cfg.kind_label(str(ticket.fields.get('kind', '')))}"
+        )
+    return 0
+
+
+def cmd_integrity(args) -> int:
+    store = open_store(args)
+    problems = store.integrity()
+    if not problems:
+        events = store.read_events()
+        ok(f"事实源健康：{store.path}（{len(events)} 个事件）")
+        return 0
+    bad(f"事实源有 {len(problems)} 处问题：")
+    for problem in problems:
+        print(f"  - {problem}")
+    return 2
+
+
+def cmd_rollback(args) -> int:
+    store = open_store(args)
+    count = store.restore(args.backup)
+    ok(f"已回滚到 {args.backup}（当前 {count} 行）")
+    return 0
+
+
+def cmd_demo(args) -> int:
+    """全合成数据跑一遍完整链路，并把四条拒绝路径逐条演示出来。"""
+    cfg = load_config(args.config or DEFAULT_CONFIG)
+    demo_dir = os.path.abspath(args.dir or os.path.join(ROOT, "examples", "demo"))
+    os.makedirs(os.path.join(demo_dir, "backups"), exist_ok=True)
+    store = Store(os.path.join(demo_dir, "tickets.jsonl"))
+    # 演示沙箱自带重置：只清理本 demo 自己产生的事实源与其写前备份
+    for name in sorted(os.listdir(demo_dir)):
+        if name == "tickets.jsonl" or name.startswith("tickets.jsonl."):
+            os.remove(os.path.join(demo_dir, name))
+
+    base = args.at or "2026-12-09T10:00:00+08:00"
+    require_iso(base)
+
+    def stamp(minutes: int) -> str:
+        from datetime import datetime, timedelta
+
+        moment = datetime.fromisoformat(base) + timedelta(minutes=minutes)
+        return moment.isoformat(timespec="seconds")
+
+    refusals: List[str] = []
+
+    def expect_refusal(title: str, action) -> None:
+        line("·")
+        print(f"[拒绝演示] {title}")
+        try:
+            action()
+        except Refused as exc:
+            refusals.append(title)
+            bad(str(exc))
+            return
+        raise AssertionError(f"本应被拒绝，却通过了：{title}")
+
+    line()
+    print("servicetrail M0 演示（全合成数据，不含任何真实个人信息）")
+    print(f"配置：{cfg.path}")
+    print(f"沙箱：{demo_dir}")
+    line()
+
+    ticket_id = "T-20261209-001"
+    opened = schema.open_ticket(
+        cfg,
+        ticket_id,
+        "data-change",
+        "wechat",
+        "老师好，考生 A 的演奏视频上传后画面顺序错了，麻烦帮忙换一下（准考证 KS-0001）",
+        at=stamp(0),
+        by="ops01",
+    )
+    result = store.append(opened, at=stamp(0))
+    ok(f"[1/10] 建档 {ticket_id}：{cfg.state_label('intake')}（第 {result.line_no} 行）")
+
+    def reload() -> schema.Ticket:
+        return require_ticket(store, ticket_id)
+
+    expect_refusal(
+        "缺证据不得流转（进入已预检，但没给只读范围与期望命中数）",
+        lambda: schema.advance(cfg, reload(), "precheck", at=stamp(1)),
+    )
+
+    event = schema.advance(
+        cfg,
+        reload(),
+        "precheck",
+        evidence={"read_scope": "select id,url,seq from video where ticket='KS-0001'", "expected_hits": 2},
+        at=stamp(2),
+        by="ops01",
+    )
+    store.append(event, at=stamp(2))
+    ok("[2/10] 预检：已预检（只读范围 + 期望命中数 2）")
+
+    backup_file = os.path.join(demo_dir, "backups", "before-change.json")
+    with open(backup_file, "w", encoding="utf-8") as handle:
+        json.dump({"synthetic": True, "video": [{"id": 1, "seq": 1}, {"id": 2, "seq": 2}]}, handle, ensure_ascii=False)
+    event = schema.advance(
+        cfg, reload(), "backup", evidence={"backup_path": backup_file}, at=stamp(3), by="ops01"
+    )
+    result = store.append(event, at=stamp(3))
+    ok("[3/10] 备份：已备份（备份文件 " + os.path.basename(backup_file) + "）")
+    if result.backup_path:
+        print(f"  事实源写前快照：{os.path.basename(result.backup_path)}")
+
+    expect_refusal(
+        "影响范围未声明不得进入待执行（scope=null）",
+        lambda: schema.advance(
+            cfg,
+            reload(),
+            "ready",
+            evidence={"change_plan": "交换两条视频的 seq", "rollback_plan": "改回原 seq"},
+            at=stamp(4),
+        ),
+    )
+
+    event = schema.advance(
+        cfg,
+        reload(),
+        "ready",
+        evidence={
+            "change_plan": "交换两条视频的 seq",
+            "rollback_plan": "改回原 seq 并用备份覆盖",
+            "scope": "record-only",
+            "gates": ["data-write"],
+        },
+        at=stamp(5),
+        by="ops01",
+    )
+    store.append(event, at=stamp(5))
+    ok("[4/10] 待执行：已声明影响范围「只改主记录」+ 批准点「生产数据写入」")
+
+    expect_refusal(
+        "批准点未过不得执行（系统不自行推进）",
+        lambda: schema.advance(cfg, reload(), "executed", at=stamp(6)),
+    )
+
+    event = schema.advance(cfg, reload(), "blocked", at=stamp(7), by="ops01")
+    store.append(event, at=stamp(7))
+    ok("[5/10] 待批准：已停住，等待人工批准")
+
+    approval = gate_mod.approval_event(cfg, reload(), "data-write", "服务负责人 王工", stamp(8))
+    store.append(approval, at=stamp(8))
+    ok("[6/10] 批准：生产数据写入已批准（王工）")
+
+    event = schema.advance(cfg, reload(), "ready", at=stamp(9), by="ops01")
+    store.append(event, at=stamp(9))
+    ok("[7/10] 回到待执行，批准点已齐")
+
+    os.remove(backup_file)
+    expect_refusal(
+        "备份文件不存在不得执行",
+        lambda: schema.advance(
+            cfg, reload(), "executed", evidence={"executor": "ops01", "executed_at": stamp(10)}, at=stamp(10)
+        ),
+    )
+    with open(backup_file, "w", encoding="utf-8") as handle:
+        json.dump({"synthetic": True, "video": [{"id": 1, "seq": 1}, {"id": 2, "seq": 2}]}, handle, ensure_ascii=False)
+
+    event = schema.advance(
+        cfg,
+        reload(),
+        "executed",
+        evidence={"executor": "ops01", "executed_at": stamp(11)},
+        at=stamp(11),
+        by="ops01",
+    )
+    store.append(event, at=stamp(11))
+    ok("[8/10] 已执行：执行人、执行时间齐全")
+
+    event = schema.advance(
+        cfg,
+        reload(),
+        "verified",
+        evidence={"verify_result": "回读 2 行，seq 已交换，与原视频顺序一致"},
+        at=stamp(12),
+        by="ops01",
+    )
+    store.append(event, at=stamp(12))
+    ok("[9/10] 已验证：回读比对结论已记录")
+
+    event = schema.advance(
+        cfg, reload(), "ledgered", evidence={"ledger_ref": "月报/2026-12/视频考级台账#L12"}, at=stamp(13), by="ops01"
+    )
+    store.append(event, at=stamp(13))
+    ok("[10/10] 已入账：台账引用非空")
+
+    event = schema.advance(cfg, reload(), "closed", evidence={"result": "resolved"}, at=stamp(14), by="ops01")
+    store.append(event, at=stamp(14))
+    ok(f"闭环：已闭环（{cfg.result_label('resolved')}）")
+
+    line()
+    info = schema.describe(cfg, reload())
+    print(f"最终状态：{info['status_label']}　工单：{info['ticket']}")
+    problems = store.integrity()
+    print(f"事实源校验：{'健康' if not problems else problems}")
+    print(f"拒绝路径演示：{len(refusals)} 条全部按预期被拒绝")
+    for title in refusals:
+        print(f"  - {title}")
+    print("\n提示：这些拒绝不是异常，是设计目标——缺证据就进不了下一步。")
+    return 0
+
+
+# ── 参数 ────────────────────────────────────────────────────
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="servicetrail",
+        description="把散落的服务过程，变成有状态、有证据、可溯源、可脱敏的服务记录。",
+        epilog="退出码：0 成功 / 1 业务拒绝 / 2 配置或事实源错误",
+    )
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--config", help="配置文件路径（默认 config/default.zh-CN.json）")
+    common.add_argument("--store", help="事实源 JSONL 路径（默认 data/tickets.jsonl）")
+    common.add_argument("--at", help="指定时间戳（ISO 8601 带时区），主要用于演示与测试")
+
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    sub = subparsers.add_parser("demo", help="全合成数据跑通全链并演示拒绝路径")
+    sub.add_argument("--config", help="配置文件路径")
+    sub.add_argument("--dir", help="演示沙箱目录（默认 examples/demo）")
+    sub.add_argument("--at", help="演示起始时间（默认 2026-12-09T10:00:00+08:00）")
+    sub.set_defaults(func=cmd_demo)
+
+    sub = subparsers.add_parser("config", parents=[common], help="打印当前配置口径")
+    sub.set_defaults(func=cmd_config)
+
+    sub = subparsers.add_parser("new", parents=[common], help="建档（没有原话会被拒绝）")
+    sub.add_argument("--kind", required=True, help="工单类型 id")
+    sub.add_argument("--source", required=True, help="来源渠道 id")
+    sub.add_argument("--text", required=True, help="原始记录原话")
+    sub.add_argument("--id", help="工单号（默认按日期自动生成）")
+    sub.add_argument("--by", help="登记人")
+    sub.add_argument("--evidence", action="append", default=[], help="附加字段 键=值")
+    sub.set_defaults(func=cmd_new)
+
+    sub = subparsers.add_parser("advance", parents=[common], help="推进状态（缺证据会被拒绝）")
+    sub.add_argument("--id", required=True, help="工单号")
+    sub.add_argument("--to", required=True, help="目标状态 id")
+    sub.add_argument("--by", help="操作人")
+    sub.add_argument("--evidence", action="append", default=[], help="证据 键=值，可多次")
+    sub.set_defaults(func=cmd_advance)
+
+    sub = subparsers.add_parser("approve", parents=[common], help="登记一次人工批准")
+    sub.add_argument("--id", required=True, help="工单号")
+    sub.add_argument("--gate", required=True, help="批准点 id")
+    sub.add_argument("--by", required=True, help="批准人")
+    sub.add_argument("--note", help="批准备注")
+    sub.set_defaults(func=cmd_approve)
+
+    sub = subparsers.add_parser("show", parents=[common], help="查看工单当前状态与证据")
+    sub.add_argument("--id", required=True, help="工单号")
+    sub.set_defaults(func=cmd_show)
+
+    sub = subparsers.add_parser("list", parents=[common], help="列出全部工单")
+    sub.set_defaults(func=cmd_list)
+
+    sub = subparsers.add_parser("integrity", parents=[common], help="校验事实源完整性")
+    sub.set_defaults(func=cmd_integrity)
+
+    sub = subparsers.add_parser("rollback", parents=[common], help="回滚到某个写前备份")
+    sub.add_argument("--backup", required=True, help="备份文件路径（必须以 .bak 结尾）")
+    sub.set_defaults(func=cmd_rollback)
+
+    return parser
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        return args.func(args)
+    except (Refused, ConfigError, StoreError) as exc:
+        return failure(exc)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

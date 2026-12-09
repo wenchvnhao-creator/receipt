@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "locale": "zh-CN",
+  "project": "servicetrail",
+  "_comment": "同一套 core/，换成保洁派工行业的口径。用来证明 N14/ST-014：换配置即换行业，核心代码零改动。",
+  "states": {
+    "intake": "已接单",
+    "precheck": "已看现场",
+    "backup": "已存证",
+    "ready": "待派工",
+    "executed": "已派工",
+    "verified": "已回访",
+    "ledgered": "已入账",
+    "closed": "已完工",
+    "blocked": "待店长批准"
+  },
+  "fields": {
+    "read_scope": "看现场取证范围",
+    "expected_hits": "期望照片数",
+    "backup_path": "现场存证包",
+    "change_plan": "派工方案",
+    "rollback_plan": "改派与退单方案",
+    "scope": "改动范围",
+    "verify_result": "回访结论",
+    "ledger_ref": "结算单号",
+    "result": "结案结果"
+  },
+  "sources": {
+    "app": "小程序下单",
+    "phone": "电话预约",
+    "store": "门店登记"
+  },
+  "results": {
+    "finished": "已完工",
+    "cancelled": "客户取消",
+    "complaint-upheld": "投诉成立",
+    "duplicated": "重复下单"
+  },
+  "kinds": {
+    "regular-clean": "日常保洁",
+    "deep-clean": "深度保洁",
+    "reschedule": "改派",
+    "complaint": "投诉",
+    "other": "其他"
+  },
+  "gates": {
+    "refund": {
+      "label": "退款与赔付",
+      "approverRole": "店长"
+    },
+    "price-adjust": {
+      "label": "调价",
+      "approverRole": "店长"
+    }
+  },
+  "scopeLevels": [
+    {
+      "id": "order-and-photo",
+      "label": "改工单并留现场照片"
+    },
+    {
+      "id": "order-only",
+      "label": "只改工单"
+    },
+    {
+      "id": "no-change",
+      "label": "不改工单"
+    }
+  ],
+  "thresholds": {
+    "firstResponseMinutes": 30
+  }
+}

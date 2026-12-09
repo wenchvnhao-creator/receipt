@@ -1,0 +1,99 @@
+"""CLI 端到端测试：退出码是约定，不是装饰。
+
+0 成功 / 1 业务拒绝 / 2 配置或事实源错误。
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CLI = os.path.join(ROOT, "cli.py")
+CONFIG = os.path.join(ROOT, "config", "default.zh-CN.json")
+
+
+def run(*args, cwd=None):
+    return subprocess.run(
+        [sys.executable, CLI] + list(args),
+        cwd=cwd or ROOT,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+class CliTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = os.path.join(self.tmp.name, "tickets.jsonl")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_demo_exits_zero_and_shows_four_refusals(self):
+        demo_dir = os.path.join(self.tmp.name, "demo")
+        result = run("demo", "--dir", demo_dir)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("拒绝路径演示：4 条全部按预期被拒绝", result.stdout)
+        self.assertIn("事实源校验：健康", result.stdout)
+        self.assertTrue(os.path.exists(os.path.join(demo_dir, "tickets.jsonl")))
+
+    def test_new_then_advance_without_evidence_is_refused(self):
+        created = run("new", "--store", self.store, "--config", CONFIG,
+                      "--kind", "data-change", "--source", "wechat",
+                      "--text", "考生 A 的视频顺序错了（合成样本）")
+        self.assertEqual(created.returncode, 0, created.stderr)
+
+        refused = run("advance", "--store", self.store, "--config", CONFIG,
+                      "--id", "T-20261209-001", "--to", "precheck")
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("缺少证据", refused.stderr)
+        self.assertIn("read_scope", refused.stderr)
+
+    def test_new_without_text_is_refused(self):
+        result = run("new", "--store", self.store, "--config", CONFIG,
+                     "--kind", "data-change", "--source", "wechat", "--text", "   ")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("没有原话不建档", result.stderr)
+
+    def test_duplicate_ticket_id_is_refused(self):
+        base = ["new", "--store", self.store, "--config", CONFIG, "--kind", "inquiry",
+                "--source", "phone", "--text", "合成样本", "--id", "T-X"]
+        self.assertEqual(run(*base).returncode, 0)
+        again = run(*base)
+        self.assertEqual(again.returncode, 1)
+        self.assertIn("已存在", again.stderr)
+
+    def test_unknown_kind_is_refused(self):
+        result = run("new", "--store", self.store, "--config", CONFIG,
+                     "--kind", "magic", "--source", "wechat", "--text", "合成样本")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("未知工单类型", result.stderr)
+
+    def test_integrity_on_empty_store(self):
+        result = run("integrity", "--store", self.store)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_show_reports_labels_not_raw_codes(self):
+        run("new", "--store", self.store, "--config", CONFIG,
+            "--kind", "data-change", "--source", "wechat", "--text", "合成样本")
+        result = run("show", "--store", self.store, "--config", CONFIG, "--id", "T-20261209-001")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("已登记", result.stdout)
+        self.assertNotIn("状态：intake", result.stdout)
+
+    def test_bad_config_exits_two(self):
+        broken = os.path.join(self.tmp.name, "broken.json")
+        with open(broken, "w", encoding="utf-8") as handle:
+            handle.write("{oops")
+        result = run("config", "--config", broken)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("不是合法 JSON", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

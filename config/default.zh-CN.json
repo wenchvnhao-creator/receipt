@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "locale": "zh-CN",
+  "project": "servicetrail",
+  "states": {
+    "intake": "已登记",
+    "precheck": "已预检",
+    "backup": "已备份",
+    "ready": "待执行",
+    "executed": "已执行",
+    "verified": "已验证",
+    "ledgered": "已入账",
+    "closed": "已闭环",
+    "blocked": "待批准"
+  },
+  "fields": {
+    "kind": "工单类型",
+    "source": "来源渠道",
+    "original_text": "原始记录原话",
+    "read_scope": "只读取证范围",
+    "expected_hits": "期望命中数",
+    "backup_path": "备份文件",
+    "change_plan": "变更方案",
+    "rollback_plan": "回滚方案",
+    "scope": "影响范围档位",
+    "executor": "执行人",
+    "executed_at": "执行时间",
+    "verify_result": "回读比对结论",
+    "ledger_ref": "台账引用",
+    "result": "处理结果"
+  },
+  "sources": {
+    "wechat": "微信群",
+    "email": "邮件",
+    "phone": "电话",
+    "manual": "人工登记"
+  },
+  "results": {
+    "resolved": "已解决",
+    "duplicate": "重复单",
+    "withdrawn": "客户撤回",
+    "transferred": "转交他人"
+  },
+  "kinds": {
+    "data-change": "数据变更",
+    "inquiry": "咨询",
+    "incident": "故障处置",
+    "report": "报表与对账",
+    "other": "其他"
+  },
+  "gates": {
+    "data-write": {
+      "label": "生产数据写入",
+      "approverRole": "服务负责人"
+    },
+    "customer-notify": {
+      "label": "对客发送",
+      "approverRole": "服务负责人"
+    }
+  },
+  "scopeLevels": [
+    {
+      "id": "record-and-snapshot",
+      "label": "改主记录并留快照"
+    },
+    {
+      "id": "record-only",
+      "label": "只改主记录"
+    },
+    {
+      "id": "no-change",
+      "label": "不改数据"
+    }
+  ],
+  "thresholds": {
+    "firstResponseMinutes": 10
+  }
+}

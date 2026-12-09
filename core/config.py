@@ -1,0 +1,264 @@
+"""C12 config：口径集中配置。
+
+设计约束（N14）：核心代码不得出现任何行业词汇。渠道、结果、工单类型、批准点、
+影响范围档位、阈值、字段显示名全部来自配置文件；换一份配置即可换一个行业，
+core/ 一行不改。
+
+配置文件为 UTF-8 JSON，纯标准库解析（不引第三方）。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass
+from typing import Any, Dict, Mapping, Tuple
+
+# 状态机结构属于机制，不属于行业，因此固定在代码里；状态"显示名"属于口径，放配置。
+STATES: Tuple[str, ...] = (
+    "intake",
+    "precheck",
+    "backup",
+    "ready",
+    "executed",
+    "verified",
+    "ledgered",
+    "closed",
+    "blocked",
+)
+
+REQUIRED_KEYS = (
+    "schemaVersion",
+    "locale",
+    "states",
+    "sources",
+    "results",
+    "kinds",
+    "gates",
+    "scopeLevels",
+)
+
+# 核心字段的兜底显示名：配置未覆盖时也能给出可读提示，不让裸键名漏到界面上。
+FALLBACK_FIELD_LABELS = {
+    "kind": "工单类型",
+    "source": "来源渠道",
+    "original_text": "原始记录",
+    "read_scope": "只读取证范围",
+    "expected_hits": "期望命中数",
+    "backup_path": "备份文件",
+    "change_plan": "变更方案",
+    "rollback_plan": "回滚方案",
+    "scope": "影响范围档位",
+    "executor": "执行人",
+    "executed_at": "执行时间",
+    "verify_result": "回读比对结论",
+    "ledger_ref": "台账引用",
+    "result": "处理结果",
+}
+
+FALLBACK_STATE_LABELS = {
+    "intake": "已登记",
+    "precheck": "已预检",
+    "backup": "已备份",
+    "ready": "待执行",
+    "executed": "已执行",
+    "verified": "已验证",
+    "ledgered": "已入账",
+    "closed": "已闭环",
+    "blocked": "待批准",
+}
+
+
+class ConfigError(Exception):
+    """配置缺失、格式错误或引用不一致。按 G-03/G-04：立即失败并说清缺什么。"""
+
+
+@dataclass(frozen=True)
+class Config:
+    path: str
+    locale: str
+    project: str
+    states: Mapping[str, str]
+    fields: Mapping[str, str]
+    sources: Mapping[str, str]
+    results: Mapping[str, str]
+    kinds: Mapping[str, str]
+    gates: Mapping[str, Mapping[str, str]]
+    scope_levels: Tuple[Tuple[str, str], ...]
+    thresholds: Mapping[str, Any]
+    raw: Mapping[str, Any]
+
+    # ── 显示名 ───────────────────────────────────────────────
+    def state_label(self, state: str) -> str:
+        return self.states.get(state) or FALLBACK_STATE_LABELS.get(state, state)
+
+    def field_label(self, key: str) -> str:
+        return self.fields.get(key) or FALLBACK_FIELD_LABELS.get(key, key)
+
+    def source_label(self, source: str) -> str:
+        return self.sources.get(source, source)
+
+    def result_label(self, result: str) -> str:
+        return self.results.get(result, result)
+
+    def kind_label(self, kind: str) -> str:
+        return self.kinds.get(kind, kind)
+
+    def gate_label(self, gate_id: str) -> str:
+        gate = self.gates.get(gate_id) or {}
+        return gate.get("label") or gate_id
+
+    # ── 枚举查询 ─────────────────────────────────────────────
+    def scope_ids(self) -> Tuple[str, ...]:
+        return tuple(item[0] for item in self.scope_levels)
+
+    def scope_label(self, scope_id: str) -> str:
+        for sid, label in self.scope_levels:
+            if sid == scope_id:
+                return label
+        return scope_id
+
+    def known_kind(self, kind: str) -> bool:
+        return kind in self.kinds
+
+    def known_source(self, source: str) -> bool:
+        return source in self.sources
+
+    def known_result(self, result: str) -> bool:
+        return result in self.results
+
+    def known_gate(self, gate_id: str) -> bool:
+        return gate_id in self.gates
+
+
+def _as_label_map(data: Any, where: str) -> Dict[str, str]:
+    if not isinstance(data, dict) or not data:
+        raise ConfigError(f"{where} 必须是非空对象（id → 显示名）")
+    out: Dict[str, str] = {}
+    for key, value in data.items():
+        if not isinstance(key, str) or not key.strip():
+            raise ConfigError(f"{where} 含非法 id：{key!r}")
+        if isinstance(value, str):
+            label = value
+        elif isinstance(value, dict) and isinstance(value.get("label"), str):
+            label = value["label"]
+        else:
+            raise ConfigError(f"{where}.{key} 需要字符串，或形如 {{\"label\": \"…\"}} 的对象")
+        if not label.strip():
+            raise ConfigError(f"{where}.{key} 的显示名不能为空")
+        out[key] = label
+    return out
+
+
+def _as_gate_map(data: Any) -> Dict[str, Dict[str, str]]:
+    if not isinstance(data, dict) or not data:
+        raise ConfigError("gates 必须是非空对象（批准点 id → {label, approverRole?}）")
+    out: Dict[str, Dict[str, str]] = {}
+    for gate_id, value in data.items():
+        if not isinstance(gate_id, str) or not gate_id.strip():
+            raise ConfigError(f"gates 含非法 id：{gate_id!r}")
+        if isinstance(value, str):
+            value = {"label": value}
+        if not isinstance(value, dict) or not isinstance(value.get("label"), str) or not value["label"].strip():
+            raise ConfigError(f"gates.{gate_id} 必须有非空 label")
+        item = {"label": value["label"]}
+        role = value.get("approverRole")
+        if role is not None:
+            if not isinstance(role, str) or not role.strip():
+                raise ConfigError(f"gates.{gate_id}.approverRole 必须是非空字符串")
+            item["approverRole"] = role
+        out[gate_id] = item
+    return out
+
+
+def _as_scope_levels(data: Any) -> Tuple[Tuple[str, str], ...]:
+    if not isinstance(data, list) or len(data) < 2:
+        raise ConfigError("scopeLevels 至少要有两档（显式声明才有意义）")
+    seen = set()
+    levels = []
+    for index, item in enumerate(data):
+        if isinstance(item, str):
+            item = {"id": item, "label": item}
+        if not isinstance(item, dict):
+            raise ConfigError(f"scopeLevels[{index}] 必须是对象或字符串")
+        scope_id = item.get("id")
+        label = item.get("label")
+        if not isinstance(scope_id, str) or not scope_id.strip():
+            raise ConfigError(f"scopeLevels[{index}].id 必须是非空字符串")
+        if not isinstance(label, str) or not label.strip():
+            raise ConfigError(f"scopeLevels[{index}].label 必须是非空字符串")
+        if scope_id in seen:
+            raise ConfigError(f"scopeLevels 档位 id 重复：{scope_id}")
+        seen.add(scope_id)
+        levels.append((scope_id, label))
+    return tuple(levels)
+
+
+def config_from_dict(data: Mapping[str, Any], path: str = "<inline>") -> Config:
+    if not isinstance(data, dict):
+        raise ConfigError("配置根节点必须是对象")
+    missing = [key for key in REQUIRED_KEYS if key not in data]
+    if missing:
+        raise ConfigError(f"配置缺字段：{', '.join(missing)}（参考 config/default.zh-CN.json）")
+    if data.get("schemaVersion") != 1:
+        raise ConfigError(f"不支持的 schemaVersion：{data.get('schemaVersion')!r}（当前仅支持 1）")
+
+    states = _as_label_map(data["states"], "states")
+    unknown_states = [item for item in states if item not in STATES]
+    if unknown_states:
+        raise ConfigError(f"states 含未知状态：{', '.join(unknown_states)}；可用：{', '.join(STATES)}")
+    for state in STATES:
+        if state not in states:
+            raise ConfigError(f"states 缺少状态 {state} 的显示名（N12 要求状态必须带业务语义）")
+
+    fields_data = data.get("fields") or {}
+    if not isinstance(fields_data, dict):
+        raise ConfigError("fields 必须是对象（字段名 → 显示名）")
+    fields = dict(FALLBACK_FIELD_LABELS)
+    fields.update(_as_label_map(fields_data, "fields") if fields_data else {})
+
+    thresholds = data.get("thresholds") or {}
+    if not isinstance(thresholds, dict):
+        raise ConfigError("thresholds 必须是对象")
+    for key, value in thresholds.items():
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ConfigError(f"thresholds.{key} 必须是数值")
+
+    locale = data.get("locale")
+    if not isinstance(locale, str) or not locale.strip():
+        raise ConfigError("locale 必须是非空字符串")
+
+    project = data.get("project") or "servicetrail"
+    if not isinstance(project, str):
+        raise ConfigError("project 必须是字符串")
+
+    return Config(
+        path=path,
+        locale=locale,
+        project=project,
+        states=states,
+        fields=fields,
+        sources=_as_label_map(data["sources"], "sources"),
+        results=_as_label_map(data["results"], "results"),
+        kinds=_as_label_map(data["kinds"], "kinds"),
+        gates=_as_gate_map(data["gates"]),
+        scope_levels=_as_scope_levels(data["scopeLevels"]),
+        thresholds=thresholds,
+        raw=data,
+    )
+
+
+def load_config(path: str) -> Config:
+    if not os.path.exists(path):
+        raise ConfigError(f"找不到配置文件：{path}")
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    except json.JSONDecodeError as exc:
+        raise ConfigError(f"配置文件不是合法 JSON：{path}（第 {exc.lineno} 行：{exc.msg}）") from exc
+    return config_from_dict(data, path=path)
+
+
+def default_config_path() -> str:
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(here, "config", "default.zh-CN.json")
