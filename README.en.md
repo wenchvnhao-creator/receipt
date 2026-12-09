@@ -195,6 +195,8 @@ python3 cli.py --config config/sample.cleaning.json config
 ## Data and safety
 
 - The source of truth is a single append-only JSONL file: no update, no delete. Corrections are appended events.
+- **Write lock**: concurrent appends on the same machine are serialized through a sidecar lock file (POSIX fcntl / Windows msvcrt); default wait is 10s, then it fails rather than interleaving.
+- **Hash chain**: every line carries `prev` and `h`; `integrity` detects changed or deleted lines (any edit or removal breaks the chain).
 - Every write is backed up first; after writing, the line count must be `before + 1`, otherwise it fails with the
   backup path so you can roll back.
 - Timestamps always carry a year and a timezone (`2026-12-09T10:00:00+08:00`); month-day formats are rejected —
@@ -227,7 +229,7 @@ tools/          release check (private terms + PII) and the synthetic benchmark 
 adapters/       csv / jsonl exports → unified chat text
 cli.py          command line entry point
 config/         domain presets: default.zh-CN.json, sample.cleaning.json, generic.zh-CN.json
-tests/          303 tests, focused on "refuse when you must" and "catch when you must"
+tests/          308 tests, focused on "refuse when you must" and "catch when you must"
 examples/       synthetic demos (state machine, chat logs, risky operation, address-change drill)
 quickstart.sh   one command end-to-end run, offline, no dependencies
 docs/           decisions, per-milestone acceptance notes
@@ -249,6 +251,8 @@ handle "does the content leave the machine". It focuses on what they do not — 
 product with the source sensitive set) and **process evidence** (receipts, ledger, provenance).
 
 Documentation is Chinese-first; this English README is maintained alongside it.
+
+See [CHANGELOG.md](CHANGELOG.md) for the change history.
 
 ## License
 

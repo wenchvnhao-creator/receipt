@@ -11,14 +11,27 @@
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import json
 import os
 import shutil
+import time
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
 from .clock import now_iso, require_iso
 from .errors import StoreError
+
+try:  # POSIX
+    import fcntl  # type: ignore
+except ImportError:  # pragma: no cover - Windows
+    fcntl = None  # type: ignore
+
+try:  # Windows
+    import msvcrt  # type: ignore
+except ImportError:  # pragma: no cover - POSIX
+    msvcrt = None  # type: ignore
 
 
 class StoreIntegrityError(StoreError):
@@ -38,13 +51,29 @@ class AppendResult:
     event: Dict[str, Any]
 
 
-class Store:
-    """单个 JSONL 文件就是一个事实源。不提供 update / delete。"""
+def _event_hash(event: Dict[str, Any]) -> str:
+    """事件内容哈希：覆盖除 ``h`` 之外的全部字段（含 prev）。"""
+    payload = {key: value for key, value in event.items() if key != "h"}
+    text = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
-    def __init__(self, path: str):
+
+class Store:
+    """单个 JSONL 文件就是一个事实源。不提供 update / delete。
+
+    两条完整性保证：
+    1. **写锁**：同机多进程追加通过旁路锁文件串行化（POSIX fcntl / Windows msvcrt），
+       默认最多等 10 秒，超时即报错而不是交错写入。
+    2. **哈希链**：每个事件带 ``prev``（上一行哈希）与 ``h``（本行哈希），
+       任何一行被改动或删除都会让 ``integrity()`` 报"哈希不匹配/链断裂"。
+    """
+
+    def __init__(self, path: str, lock_timeout: float = 10.0):
         if not isinstance(path, str) or not path.strip():
             raise StoreError("事实源路径不能为空")
         self._path = os.path.abspath(path)
+        self._lock_path = self._path + ".lock"
+        self._lock_timeout = float(lock_timeout)
 
     @property
     def path(self) -> str:
@@ -75,8 +104,53 @@ class Store:
         return events
 
     # ── 写 ──────────────────────────────────────────────────
+    @contextlib.contextmanager
+    def _locked(self):
+        """旁路锁文件上的排它锁；超时抛 StoreError。"""
+        self._ensure_parent_dir()
+        handle = open(self._lock_path, "a+", encoding="utf-8")
+        acquired = False
+        try:
+            deadline = time.monotonic() + self._lock_timeout
+            while True:
+                try:
+                    if fcntl is not None:
+                        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    elif msvcrt is not None:  # pragma: no cover - Windows
+                        handle.seek(0)
+                        if os.path.getsize(self._lock_path) == 0:
+                            handle.write("\0")
+                            handle.flush()
+                        handle.seek(0)
+                        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    acquired = True
+                    break
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        raise StoreError(
+                            f"等待事实源写锁超时（{self._lock_timeout:.1f}s）：{self._lock_path}。"
+                            "另一个进程正在写同一个文件；请串行执行或调大 lock_timeout。"
+                        )
+                    time.sleep(0.05)
+            yield
+        finally:
+            if acquired:
+                try:
+                    if fcntl is not None:
+                        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+                    elif msvcrt is not None:  # pragma: no cover - Windows
+                        handle.seek(0)
+                        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+                except OSError:
+                    pass
+            handle.close()
+
     def append(self, event: Dict[str, Any], at: Optional[str] = None) -> AppendResult:
-        """追加一个事件。写前备份，写后校验行数 = 写前 + 1。"""
+        """追加一个事件。先取写锁，写前备份，写后校验行数 = 写前 + 1。"""
+        with self._locked():
+            return self._append_locked(event, at)
+
+    def _append_locked(self, event: Dict[str, Any], at: Optional[str] = None) -> AppendResult:
         if not isinstance(event, dict):
             raise StoreError("append 只接受事件对象")
         if "seq" in event or "v" in event:
@@ -99,6 +173,16 @@ class Store:
             raise StoreError(
                 f"拒绝写入：{exc}（旧台账的 \"月-日\" 不带年份格式在此一律不接受）"
             ) from exc
+
+        # 哈希链：prev 指向上一条事件的 h；首条为 ""。
+        previous_hash = ""
+        if before:
+            try:
+                previous_hash = str(json.loads(before_lines[-1]).get("h") or "")
+            except json.JSONDecodeError:
+                previous_hash = ""
+        payload["prev"] = previous_hash
+        payload["h"] = _event_hash(payload)
 
         line = json.dumps(payload, ensure_ascii=False, sort_keys=True)
         with open(self._path, "a", encoding="utf-8") as handle:
@@ -151,6 +235,7 @@ class Store:
         """返回问题清单；空列表表示事实源健康。"""
         problems: List[str] = []
         events = self.read_events()
+        expected_prev = ""
         for index, event in enumerate(events, start=1):
             if event.get("seq") != index:
                 problems.append(f"第 {index} 行 seq 不连续：期望 {index}，实际 {event.get('seq')!r}")
@@ -163,6 +248,16 @@ class Store:
                 problems.append(f"第 {index} 行时间戳不合规：{exc}")
             if not event.get("type"):
                 problems.append(f"第 {index} 行缺少 type 字段")
+            prev = event.get("prev")
+            digest = event.get("h")
+            if not isinstance(prev, str) or not isinstance(digest, str):
+                problems.append(f"第 {index} 行缺少哈希链字段（prev/h），无法证明未被改动")
+                continue
+            if prev != expected_prev:
+                problems.append(f"第 {index} 行哈希链断裂：prev 与上一行不一致（可能被删除或重排）")
+            if _event_hash(event) != digest:
+                problems.append(f"第 {index} 行内容与哈希不符（可能被改动）")
+            expected_prev = digest
         return problems
 
     def restore(self, backup_path: str) -> int:
@@ -171,9 +266,9 @@ class Store:
             raise StoreError(f"只接受 .bak 备份文件，收到：{backup_path!r}")
         if not os.path.exists(backup_path):
             raise StoreError(f"备份文件不存在：{backup_path}")
-        self._ensure_parent_dir()
-        shutil.copyfile(backup_path, self._path)
-        return len(self.read_raw_lines())
+        with self._locked():
+            shutil.copyfile(backup_path, self._path)
+            return len(self.read_raw_lines())
 
     def _ensure_parent_dir(self) -> None:
         parent = os.path.dirname(self._path)

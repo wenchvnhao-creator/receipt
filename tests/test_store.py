@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -120,6 +122,62 @@ class AppendTests(unittest.TestCase):
         nested = os.path.join(self.tmp.name, "a", "b", "tickets.jsonl")
         Store(nested).append(event())
         self.assertTrue(os.path.exists(nested))
+
+    def test_chain_links_events(self):
+        self.store.append(event())
+        self.store.append(event("approved"))
+        events = self.store.read_events()
+        self.assertEqual(events[0]["prev"], "")
+        self.assertEqual(events[1]["prev"], events[0]["h"])
+        self.assertEqual(self.store.integrity(), [])
+
+    def test_tampering_is_detected(self):
+        self.store.append(event())
+        self.store.append(event("approved"))
+        lines = self.store.read_raw_lines()
+        tampered = json.loads(lines[0])
+        tampered["type"] = "approved"  # 改内容但不重算 h
+        lines[0] = json.dumps(tampered, ensure_ascii=False, sort_keys=True)
+        with open(self.path, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(lines) + "\n")
+        problems = self.store.integrity()
+        self.assertTrue(any("哈希" in item for item in problems), problems)
+
+    def test_deleted_line_breaks_chain(self):
+        self.store.append(event())
+        self.store.append(event("approved"))
+        self.store.append(event("note"))
+        lines = self.store.read_raw_lines()
+        with open(self.path, "w", encoding="utf-8") as handle:
+            handle.write("\n".join([lines[0], lines[2]]) + "\n")
+        problems = self.store.integrity()
+        self.assertTrue(any("链断裂" in item for item in problems), problems)
+
+    def test_concurrent_appends_are_serialized(self):
+        script = (
+            "import sys;"
+            f"sys.path.insert(0, {support.ROOT!r});"
+            "from core.store import Store;"
+            "s = Store(sys.argv[1]);"
+            "[s.append({'type': 'note', 'ticket': 'T', 'n': i}) for i in range(5)]"
+        )
+        procs = [
+            subprocess.Popen([sys.executable, "-c", script, self.path])
+            for _ in range(4)
+        ]
+        for proc in procs:
+            self.assertEqual(proc.wait(timeout=60), 0)
+        events = self.store.read_events()
+        self.assertEqual(len(events), 20)
+        self.assertEqual([item["seq"] for item in events], list(range(1, 21)))
+        self.assertEqual(self.store.integrity(), [])
+
+    def test_lock_timeout_raises(self):
+        store = Store(self.path, lock_timeout=0.1)
+        with store._locked():
+            with self.assertRaises(StoreError) as ctx:
+                store.append(event())
+        self.assertIn("超时", str(ctx.exception))
 
     def test_integrity_error_carries_backup_path(self):
         store = Store(self.path)

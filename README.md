@@ -296,6 +296,8 @@ python3 cli.py --config config/sample.cleaning.json config   # 家政保洁派�
 ## 事实源与安全
 
 - 事实源是一个 JSONL 文件，**只追加**：没有 update、没有 delete。修正靠追加更正事件。
+- **写锁**：同机多进程追加通过旁路锁文件串行化（POSIX fcntl / Windows msvcrt），默认最多等 10 秒，超时报错而不是交错写入。
+- **哈希链**：每行带 `prev` 与 `h`，`integrity` 能发现被改动或删除的行（改一行、删一行都会报链断裂/哈希不符）。
 - **每次写入前自动备份**，写入后校验"行数 = 写前 + 1"，不一致立即报错并给出备份路径。
 - 时间戳一律带年份与时区（`2026-12-09T10:00:00+08:00`）；"月-日"格式会被直接拒绝——跨年统计出错的经典原因。
 - 核心层不联网、不碰数据库、不引第三方包；`tests/test_purity.py` 用 AST 扫描 import 来保证这条不被悄悄破坏。
@@ -326,7 +328,7 @@ tools/          发布前自检（客户标识 + PII）、合成语料评测（e
 adapters/       接入层：csv / jsonl 导出格式 → 统一聊天文本
 cli.py          命令行入口：demo/new/advance/approve/show/list/integrity/rollback/redact/verify/scan
 config/         口径配置：default.zh-CN.json、sample.cleaning.json、generic.zh-CN.json（run 默认）
-tests/          303 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出来"
+tests/          308 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出来"
 examples/demo/  demo 生成的沙箱（可随时删除）
 examples/chat/  合成聊天样例（draft/ingest/convert 可直接用）
 examples/run/   合成危险操作示例（预检/备份/迁移/回读）
@@ -350,6 +352,8 @@ docs/           决策记录、M0/M1 验收对照
 
 M1 已落地的是"最小兜底"后端：证件号校验位、手机号、精确姓名名单。外部脱敏服务接入仍等 D-4 决策
 （见 `docs/DECISIONS.md`），接的时候只走进程边界，不进源码树。
+
+变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 许可证
 
