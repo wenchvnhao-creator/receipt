@@ -74,6 +74,29 @@ python3 cli.py scan --selftest     # 内置 19 条自测，正例与误报反例
 够用且零依赖。PDF 红章、手写签名、Word 占位符这类深水区交给外部脱敏服务，
 将来通过进程边界（MCP/HTTP）调用，不把它的代码并入本仓库——AGPL 组件尤其如此。
 
+## 从聊天记录建档（M2）
+
+```bash
+# 1. 先看草稿，不落盘：类型、对象标识、原话、首响是否达标
+python3 cli.py draft --in examples/chat/sample-chat.md
+python3 cli.py draft --in examples/chat/sample-chat.md --json   # 便于管道与二次处理
+
+# 2. 确认后建档到事实源（同一段聊天重复导入会自动跳过）
+python3 cli.py ingest --in examples/chat/sample-chat.md --source wechat
+
+# 3. 之后随时按原始时间戳重算首响与闭环，可逐条回原文核对
+python3 cli.py sla --id T-20261209-001
+```
+
+三条纪律：
+
+- **没有原话不建档**（宁缺勿造）；空消息、纯表情、只说"谢谢"的消息都会被跳过并写明原因。
+- **我方发言不作为工单来源**；判不出类型且没有对象标识就跳过，不猜。
+- 对象标识（准考证号/工单号）由配置里的正则提取，取不到就留空，不臆造。
+
+时间戳支持三种格式：ISO（`2026-12-09 10:02`）、中文日期（`2026年12月9日 10:05`）、
+月-日（`12-09 10:20`，必须配 `--year`——缺年份的时间戳一律不接受）。
+
 ## 九态状态机
 
 ```
@@ -135,11 +158,13 @@ python3 cli.py --config config/sample.cleaning.json config   # 家政保洁派�
 ```
 core/           机制层：config / schema / store / gate / clock / errors
                 M1 新增 redact（脱敏后端）、verify（反向核查）
+                M2 新增 parser（聊天解析）、classifier（类型判定）、sla（时间指标）
 report/         产出层：scan（交付前敏感门禁），可依赖 core，core 不反向依赖
 cli.py          命令行入口：demo/new/advance/approve/show/list/integrity/rollback/redact/verify/scan
 config/         口径配置：default.zh-CN.json、sample.cleaning.json
-tests/          146 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出来"
+tests/          202 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出来"
 examples/demo/  demo 生成的沙箱（可随时删除）
+examples/chat/  合成聊天样例（draft/ingest 可直接用）
 docs/           决策记录、M0/M1 验收对照
 ```
 
@@ -149,7 +174,7 @@ docs/           决策记录、M0/M1 验收对照
 |---|---|---|
 | M0 | 配置 + 状态机 + 事实源 + 批准点 + CLI | ✅ 已完成 |
 | M1 | 脱敏 + 反向核查 + 交付前扫描 | ✅ 已完成（最小兜底后端） |
-| M2 | 文本解析 + 类型判定 + 时间指标 | 未开始 |
+| M2 | 文本解析 + 类型判定 + 时间指标 | ✅ 已完成 |
 | M3 | 溯源链 + 渲染 | 未开始 |
 | M4 | 适配器 + 示例 + 文档 | 未开始 |
 

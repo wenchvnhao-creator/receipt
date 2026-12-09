@@ -23,9 +23,12 @@ from typing import Any, Dict, List, Optional
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
 
+from core import classifier  # noqa: E402
 from core import gate as gate_mod  # noqa: E402
+from core import parser as parser_mod  # noqa: E402
 from core import redact as redact_mod  # noqa: E402
 from core import schema  # noqa: E402
+from core import sla as sla_mod  # noqa: E402
 from core import verify as verify_mod  # noqa: E402
 from core.clock import now_iso, require_iso  # noqa: E402
 from core.config import Config, ConfigError, load_config, default_config_path  # noqa: E402
@@ -330,6 +333,140 @@ def cmd_rollback(args) -> int:
     store = open_store(args)
     count = store.restore(args.backup)
     ok(f"已回滚到 {args.backup}（当前 {count} 行）")
+    return 0
+
+
+def _parse_chat(args, cfg):
+    """共用：读文件 → 解析消息。解析失败按输入错误处理（退出码 2）。"""
+    text = read_text(args.input)
+    try:
+        return parser_mod.parse_messages(
+            text,
+            tz_offset=cfg.timezone,
+            assume_year=getattr(args, "year", None),
+        )
+    except parser_mod.ParseError as exc:
+        raise StoreError(f"解析失败：{exc}") from exc
+
+
+def cmd_draft(args) -> int:
+    cfg = load_cfg(args)
+    messages = _parse_chat(args, cfg)
+    drafts, skipped = classifier.draft_messages(cfg, messages)
+
+    if args.json:
+        payload = {
+            "messages": len(messages),
+            "drafts": [
+                {
+                    "at": draft.message.at,
+                    "line": draft.message.line,
+                    "speaker": draft.message.speaker,
+                    "kind": draft.kind,
+                    "kind_label": cfg.kind_label(draft.kind),
+                    "object_id": draft.object_id,
+                    "original_text": draft.original_text,
+                    "matched_keyword": draft.matched_keyword,
+                    "sla": sla_mod.draft_sla(cfg, messages, draft).__dict__,
+                }
+                for draft in drafts
+            ],
+            "skipped": [
+                {"at": item.message.at, "line": item.message.line, "speaker": item.message.speaker, "reason": item.reason}
+                for item in skipped
+            ],
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0
+
+    print(f"解析 {len(messages)} 条消息 → 工单草稿 {len(drafts)} 条，跳过 {len(skipped)} 条")
+    for draft in drafts:
+        metrics = sla_mod.draft_sla(cfg, messages, draft)
+        print(f"  - 第 {draft.message.line} 行 {draft.message.at}｜{cfg.kind_label(draft.kind)}｜"
+              f"{cfg.object_label}：{draft.object_id or '（未识别）'}")
+        print(f"      原话：{draft.original_text.splitlines()[0][:60]}")
+        print(f"      首响：{metrics.describe()}")
+    for item in skipped:
+        print(f"  · 跳过第 {item.message.line} 行（{item.message.speaker}）：{item.reason}")
+    if not drafts:
+        print("没有可建档的消息：没有原话或不满足建档条件时宁缺勿造")
+    return 0
+
+
+def cmd_ingest(args) -> int:
+    cfg = load_cfg(args)
+    store = open_store(args)
+    messages = _parse_chat(args, cfg)
+    drafts, skipped = classifier.draft_messages(cfg, messages)
+    events = store.read_events()
+
+    created = []
+    for draft in drafts:
+        asked = draft.asked_at
+        duplicated = any(
+            event.get("type") == "opened"
+            and (event.get("data") or {}).get("asked_at") == asked
+            and (event.get("data") or {}).get("original_text") == draft.original_text
+            for event in events
+        )
+        if duplicated:
+            print(f"  · 跳过重复消息（{asked}）")
+            continue
+        metrics = sla_mod.draft_sla(cfg, messages, draft)
+        ticket_id = schema.new_ticket_id(events, asked)
+        event = schema.open_ticket(
+            cfg,
+            ticket_id,
+            draft.kind,
+            args.source,
+            draft.original_text,
+            at=asked,
+            by=args.by or "",
+            extra={
+                "object_id": draft.object_id,
+                "asked_at": asked,
+                "replied_at": metrics.replied_at,
+            },
+        )
+        result = store.append(event, at=asked)
+        events.append(result.event)
+        created.append((ticket_id, draft, metrics))
+
+    if not created:
+        print("没有新建工单" + (f"（跳过 {len(skipped)} 条消息）" if skipped else ""))
+        return 0
+    print(f"已建档 {len(created)} 条工单（事实源：{store.path}）")
+    for ticket_id, draft, metrics in created:
+        print(f"  - {ticket_id}｜{cfg.kind_label(draft.kind)}｜第 {draft.message.line} 行"
+              f"｜{cfg.object_label}：{draft.object_id or '（未识别）'}")
+        print(f"      {metrics.describe()}")
+    return 0
+
+
+def cmd_sla(args) -> int:
+    cfg = load_cfg(args)
+    store = open_store(args)
+    ticket = require_ticket(store, args.id)
+    asked_at = str(ticket.fields.get("asked_at") or "")
+    replied_at = str(ticket.fields.get("replied_at") or "")
+    closed_at = ""
+    for event in ticket.history:
+        if event.get("type") == "transitioned" and event.get("to") == "closed":
+            closed_at = str(event.get("at") or "")
+    if not asked_at:
+        raise Refused(
+            [f"工单 {ticket.ticket_id} 没有咨询时间（asked_at），无法计算首响"],
+            action="计算 SLA",
+            hint="用 ingest 从聊天记录建档，或补 --evidence asked_at=…",
+        )
+    metrics = sla_mod.recompute(cfg, asked_at, replied_at, closed_at)
+    print(f"工单：{ticket.ticket_id}　状态：{cfg.state_label(ticket.status)}")
+    print(f"咨询：{asked_at}")
+    print(f"首响：{replied_at or '（未见我方回复）'}")
+    if closed_at:
+        print(f"闭环：{closed_at}")
+    print(f"结论：{metrics.describe()}")
+    print("复核：两个时间戳都取自原始消息，可直接回原文核对（N13/ST-013）")
     return 0
 
 
@@ -657,6 +794,23 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("--names", help="姓名名单文件")
     sub.add_argument("--selftest", action="store_true", help="跑内置自测：正例与误报反例")
     sub.set_defaults(func=cmd_scan)
+
+    sub = subparsers.add_parser("draft", parents=[common], help="解析聊天记录，产出工单草稿（不落盘）")
+    sub.add_argument("--in", dest="input", required=True, help="聊天记录文件")
+    sub.add_argument("--year", type=int, help="月-日格式缺年份时指定年份")
+    sub.add_argument("--json", action="store_true", help="输出 JSON（便于管道）")
+    sub.set_defaults(func=cmd_draft)
+
+    sub = subparsers.add_parser("ingest", parents=[common], help="解析聊天记录并建档到事实源")
+    sub.add_argument("--in", dest="input", required=True, help="聊天记录文件")
+    sub.add_argument("--source", required=True, help="来源渠道 id（如 wechat）")
+    sub.add_argument("--year", type=int, help="月-日格式缺年份时指定年份")
+    sub.add_argument("--by", help="登记人")
+    sub.set_defaults(func=cmd_ingest)
+
+    sub = subparsers.add_parser("sla", parents=[common], help="按原始时间戳重算首响与闭环（可复核）")
+    sub.add_argument("--id", required=True, help="工单号")
+    sub.set_defaults(func=cmd_sla)
 
     sub = subparsers.add_parser("show", parents=[common], help="查看工单当前状态与证据")
     sub.add_argument("--id", required=True, help="工单号")

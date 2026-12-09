@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass
 from typing import Any, Dict, Mapping, Tuple
 
@@ -73,6 +74,7 @@ class ConfigError(Exception):
     """配置缺失、格式错误或引用不一致。按 G-03/G-04：立即失败并说清缺什么。"""
 
 
+TZ_RE = re.compile(r"^[+-]\d{2}:\d{2}$")
 REDACTION_KINDS = ("id_card", "phone", "name")
 REDACTION_STRATEGIES = {
     "id_card": ("mask", "remove"),
@@ -95,6 +97,9 @@ class Config:
     scope_levels: Tuple[Tuple[str, str], ...]
     thresholds: Mapping[str, Any]
     redaction: Mapping[str, Any]
+    timezone: str
+    classify: Mapping[str, Any]
+    sla: Mapping[str, Any]
     raw: Mapping[str, Any]
 
     # ── 显示名 ───────────────────────────────────────────────
@@ -138,6 +143,38 @@ class Config:
 
     def known_gate(self, gate_id: str) -> bool:
         return gate_id in self.gates
+
+    # ── 解析与 SLA 口径（M2）────────────────────────────────
+    @property
+    def our_speakers(self) -> Tuple[str, ...]:
+        return tuple(self.sla.get("ourSpeakers") or ())
+
+    @property
+    def classify_rules(self) -> Tuple[Mapping[str, Any], ...]:
+        return tuple(self.classify.get("rules") or ())
+
+    @property
+    def default_kind(self) -> str:
+        return str(self.classify.get("defaultKind") or "")
+
+    @property
+    def object_pattern(self):
+        pattern = self.classify.get("objectPattern")
+        if not pattern:
+            return None
+        return re.compile(pattern)
+
+    @property
+    def object_label(self) -> str:
+        return str(self.classify.get("objectLabel") or "对象标识")
+
+    @property
+    def first_response_minutes(self) -> int:
+        value = self.thresholds.get("firstResponseMinutes")
+        return int(value) if isinstance(value, (int, float)) else 0
+
+    def is_ours(self, speaker: str) -> bool:
+        return (speaker or "").strip() in self.our_speakers
 
     # ── 脱敏口径（M1）───────────────────────────────────────
     @property
@@ -212,6 +249,85 @@ def _as_scope_levels(data: Any) -> Tuple[Tuple[str, str], ...]:
     return tuple(levels)
 
 
+def _as_timezone(data: Any) -> str:
+    value = data if data is not None else "+08:00"
+    if not isinstance(value, str) or not TZ_RE.match(value):
+        raise ConfigError(f"timezone 必须是 ±HH:MM 形式，例如 +08:00；收到 {value!r}")
+    return value
+
+
+def _as_classify(data: Any, kinds: Mapping[str, str]) -> Dict[str, Any]:
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise ConfigError("classify 必须是对象")
+    out: Dict[str, Any] = {}
+
+    pattern = data.get("objectPattern")
+    if pattern is not None:
+        if not isinstance(pattern, str) or not pattern.strip():
+            raise ConfigError("classify.objectPattern 必须是非空字符串（正则）")
+        try:
+            re.compile(pattern)
+        except re.error as exc:
+            raise ConfigError(f"classify.objectPattern 不是合法正则：{exc}") from exc
+        out["objectPattern"] = pattern
+
+    label = data.get("objectLabel")
+    if label is not None:
+        if not isinstance(label, str) or not label.strip():
+            raise ConfigError("classify.objectLabel 必须是非空字符串")
+        out["objectLabel"] = label
+
+    default_kind = data.get("defaultKind")
+    if default_kind is not None:
+        if default_kind not in kinds:
+            raise ConfigError(
+                f"classify.defaultKind={default_kind!r} 不在 kinds 里；可用：{', '.join(kinds)}"
+            )
+        out["defaultKind"] = default_kind
+
+    rules = data.get("rules")
+    if rules is not None:
+        if not isinstance(rules, list) or not rules:
+            raise ConfigError("classify.rules 必须是非空数组（顺序即优先级）")
+        clean_rules = []
+        for index, rule in enumerate(rules):
+            if not isinstance(rule, dict):
+                raise ConfigError(f"classify.rules[{index}] 必须是对象")
+            kind = rule.get("kind")
+            if kind not in kinds:
+                raise ConfigError(
+                    f"classify.rules[{index}].kind={kind!r} 不在 kinds 里；可用：{', '.join(kinds)}"
+                )
+            keywords = rule.get("keywords")
+            if not isinstance(keywords, list) or not keywords:
+                raise ConfigError(f"classify.rules[{index}].keywords 必须是非空数组")
+            for keyword in keywords:
+                if not isinstance(keyword, str) or not keyword.strip():
+                    raise ConfigError(f"classify.rules[{index}] 含空关键字")
+            clean_rules.append({"kind": kind, "keywords": list(keywords)})
+        out["rules"] = clean_rules
+    return out
+
+
+def _as_sla(data: Any) -> Dict[str, Any]:
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise ConfigError("sla 必须是对象")
+    out: Dict[str, Any] = {}
+    speakers = data.get("ourSpeakers")
+    if speakers is not None:
+        if not isinstance(speakers, list) or not speakers:
+            raise ConfigError("sla.ourSpeakers 必须是非空数组（用来区分我方与客户）")
+        for speaker in speakers:
+            if not isinstance(speaker, str) or not speaker.strip():
+                raise ConfigError("sla.ourSpeakers 含空值")
+        out["ourSpeakers"] = [speaker.strip() for speaker in speakers]
+    return out
+
+
 def _as_redaction(data: Any) -> Dict[str, Any]:
     if data is None:
         return {}
@@ -281,6 +397,8 @@ def config_from_dict(data: Mapping[str, Any], path: str = "<inline>") -> Config:
     if not isinstance(project, str):
         raise ConfigError("project 必须是字符串")
 
+    kinds = _as_label_map(data["kinds"], "kinds")
+
     return Config(
         path=path,
         locale=locale,
@@ -289,11 +407,14 @@ def config_from_dict(data: Mapping[str, Any], path: str = "<inline>") -> Config:
         fields=fields,
         sources=_as_label_map(data["sources"], "sources"),
         results=_as_label_map(data["results"], "results"),
-        kinds=_as_label_map(data["kinds"], "kinds"),
+        kinds=kinds,
         gates=_as_gate_map(data["gates"]),
         scope_levels=_as_scope_levels(data["scopeLevels"]),
         thresholds=thresholds,
         redaction=_as_redaction(data.get("redaction")),
+        timezone=_as_timezone(data.get("timezone")),
+        classify=_as_classify(data.get("classify"), kinds),
+        sla=_as_sla(data.get("sla")),
         raw=data,
     )
 

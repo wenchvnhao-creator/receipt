@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -157,6 +158,82 @@ class CliTests(unittest.TestCase):
         result = run("scan", "--path", leaky)
         self.assertEqual(result.returncode, 1)
         self.assertIn("FAIL", result.stdout)
+
+    def _write(self, name, text):
+        path = os.path.join(self.tmp.name, name)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        return path
+
+    def test_draft_json(self):
+        chat = self._write(
+            "chat.md",
+            "2026-12-09 10:02 老师：视频顺序错了，麻烦改一下（准考证 KS-0001）\n"
+            "2026-12-09 10:05 运维：收到，马上处理\n"
+            "2026-12-09 10:06 老师：谢谢\n",
+        )
+        result = run("draft", "--in", chat, "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["messages"], 3)
+        self.assertEqual(len(payload["drafts"]), 1)
+        self.assertEqual(payload["drafts"][0]["kind"], "data-change")
+        self.assertEqual(payload["drafts"][0]["object_id"], "KS-0001")
+        self.assertEqual(payload["drafts"][0]["sla"]["reply_minutes"], 3)
+        self.assertEqual(len(payload["skipped"]), 2)
+
+    def test_draft_month_day_requires_year(self):
+        chat = self._write("chat.md", "12-09 10:02 老师：视频顺序错了，麻烦改一下\n")
+        refused = run("draft", "--in", chat)
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("年份", refused.stderr)
+
+        passed = run("draft", "--in", chat, "--year", "2026")
+        self.assertEqual(passed.returncode, 0, passed.stderr)
+        self.assertIn("数据变更", passed.stdout)
+
+    def test_ingest_then_sla(self):
+        chat = self._write(
+            "chat.md",
+            "[2026-12-09 10:02:11] 老师：考生 A 的视频顺序错了，麻烦改一下（准考证 KS-0001）\n"
+            "2026-12-09 10:05 运维：收到，马上处理\n",
+        )
+        ingested = run("ingest", "--in", chat, "--source", "wechat", "--store", self.store)
+        self.assertEqual(ingested.returncode, 0, ingested.stderr)
+        self.assertIn("已建档 1 条工单", ingested.stdout)
+
+        listed = run("list", "--store", self.store)
+        self.assertIn("T-20261209-001", listed.stdout)
+        self.assertIn("数据变更", listed.stdout)
+
+        metrics = run("sla", "--store", self.store, "--id", "T-20261209-001")
+        self.assertEqual(metrics.returncode, 0, metrics.stderr)
+        self.assertIn("首响 3 分钟", metrics.stdout)
+        self.assertIn("达标", metrics.stdout)
+
+        self.assertEqual(run("integrity", "--store", self.store).returncode, 0)
+
+    def test_ingest_duplicate_is_skipped(self):
+        chat = self._write("chat.md", "2026-12-09 10:02 老师：视频顺序错了，麻烦改一下\n")
+        first = run("ingest", "--in", chat, "--source", "wechat", "--store", self.store)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        second = run("ingest", "--in", chat, "--source", "wechat", "--store", self.store)
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertIn("跳过重复消息", second.stdout)
+        self.assertIn("没有新建工单", second.stdout)
+
+    def test_ingest_unknown_source_is_refused(self):
+        chat = self._write("chat.md", "2026-12-09 10:02 老师：视频顺序错了，麻烦改一下\n")
+        result = run("ingest", "--in", chat, "--source", "pigeon", "--store", self.store)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("未知来源渠道", result.stderr)
+
+    def test_sla_without_asked_at_is_refused(self):
+        run("new", "--store", self.store, "--kind", "inquiry", "--source", "phone",
+            "--text", "合成样本", "--id", "T-X")
+        result = run("sla", "--store", self.store, "--id", "T-X")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("没有咨询时间", result.stderr)
 
     def test_bad_config_exits_two(self):
         broken = os.path.join(self.tmp.name, "broken.json")

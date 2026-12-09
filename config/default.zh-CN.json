@@ -27,7 +27,10 @@
     "executed_at": "执行时间",
     "verify_result": "回读比对结论",
     "ledger_ref": "台账引用",
-    "result": "处理结果"
+    "result": "处理结果",
+    "object_id": "准考证号",
+    "asked_at": "咨询时间",
+    "replied_at": "首响时间"
   },
   "sources": {
     "wechat": "微信群",
@@ -82,5 +85,66 @@
       "phone": "mask",
       "name": "label"
     }
+  },
+  "timezone": "+08:00",
+  "classify": {
+    "objectPattern": "(?:准考证|考号)号?\\s*[:：]?\\s*([A-Za-z0-9][A-Za-z0-9-]{2,})",
+    "objectLabel": "准考证号",
+    "rules": [
+      {
+        "kind": "data-change",
+        "keywords": [
+          "改一下",
+          "更正",
+          "改错",
+          "错了",
+          "不对",
+          "换成",
+          "替换",
+          "覆盖",
+          "重新上传"
+        ]
+      },
+      {
+        "kind": "incident",
+        "keywords": [
+          "打不开",
+          "登录不了",
+          "报错",
+          "失败",
+          "崩",
+          "进不去",
+          "加载不出"
+        ]
+      },
+      {
+        "kind": "report",
+        "keywords": [
+          "报表",
+          "对账",
+          "导出",
+          "统计",
+          "汇总"
+        ]
+      },
+      {
+        "kind": "inquiry",
+        "keywords": [
+          "请问",
+          "怎么",
+          "能不能",
+          "是否",
+          "流程"
+        ]
+      }
+    ],
+    "defaultKind": "other"
+  },
+  "sla": {
+    "ourSpeakers": [
+      "运维",
+      "客服",
+      "我们"
+    ]
   }
 }

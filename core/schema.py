@@ -339,6 +339,7 @@ def advance(
 
 # 展示顺序与"以标签而非原值显示"的字段：N12 不允许裸代码值漏到界面上
 FIELD_ORDER = (
+    "object_id",
     "original_text",
     "read_scope",
     "expected_hits",
@@ -351,6 +352,8 @@ FIELD_ORDER = (
     "verify_result",
     "ledger_ref",
     "result",
+    "asked_at",
+    "replied_at",
 )
 HIDDEN_KEYS = {"kind", "source", "gates", "scope"}  # scope 在抬头单独展示，避免重复
 ENUM_KEYS = ("scope", "result")
