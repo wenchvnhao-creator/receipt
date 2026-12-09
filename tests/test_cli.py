@@ -442,7 +442,7 @@ class CliTests(unittest.TestCase):
     def test_version_flag(self):
         result = run("--version")
         self.assertEqual(result.returncode, 0)
-        self.assertIn("receipt 0.5.0", result.stdout)
+        self.assertIn("receipt 0.5.1", result.stdout)
 
     def test_bad_config_exits_two(self):
         broken = os.path.join(self.tmp.name, "broken.json")
