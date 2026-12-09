@@ -1,5 +1,7 @@
 # receipt
 
+[English](README.en.md) | **中文**
+
 > 危险命令照跑，但要留下回执。
 
 ![demo](docs/demo.gif)
@@ -282,6 +284,7 @@ python3 cli.py --config config/sample.cleaning.json config   # 家政保洁派�
 | 0 | 成功 |
 | 1 | 业务规则拒绝（缺证据、跳步、批准点未过、备份缺失） |
 | 2 | 配置或事实源错误（JSON 非法、文件损坏、路径不对） |
+| 3 | 被包装的命令失败、回读不一致或超时 |
 
 脚本与 CI 只看退出码，不看输出里的对勾。
 
@@ -298,7 +301,7 @@ tools/          发布前自检（客户标识 + PII）、合成语料评测（e
 adapters/       接入层：csv / jsonl 导出格式 → 统一聊天文本
 cli.py          命令行入口：demo/new/advance/approve/show/list/integrity/rollback/redact/verify/scan
 config/         口径配置：default.zh-CN.json、sample.cleaning.json、generic.zh-CN.json（run 默认）
-tests/          299 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出来"
+tests/          303 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出来"
 examples/demo/  demo 生成的沙箱（可随时删除）
 examples/chat/  合成聊天样例（draft/ingest/convert 可直接用）
 examples/run/   合成危险操作示例（预检/备份/迁移/回读）
