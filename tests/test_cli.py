@@ -47,6 +47,7 @@ class CliTests(unittest.TestCase):
 
     def test_new_then_advance_without_evidence_is_refused(self):
         created = run("new", "--store", self.store, "--config", CONFIG,
+                      "--at", "2026-12-09T10:00:00+08:00",
                       "--kind", "data-change", "--source", "wechat",
                       "--text", "考生 A 的视频顺序错了（合成样本）")
         self.assertEqual(created.returncode, 0, created.stderr)
@@ -83,6 +84,7 @@ class CliTests(unittest.TestCase):
 
     def test_show_reports_labels_not_raw_codes(self):
         run("new", "--store", self.store, "--config", CONFIG,
+            "--at", "2026-12-09T10:00:00+08:00",
             "--kind", "data-change", "--source", "wechat", "--text", "合成样本")
         result = run("show", "--store", self.store, "--config", CONFIG, "--id", "T-20261209-001")
         self.assertEqual(result.returncode, 0, result.stderr)
