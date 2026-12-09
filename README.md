@@ -47,6 +47,32 @@ python3 cli.py run \
 - 执行历史进 append-only 事实源，每一步都能 `trace` 回事件；
 - 回执与台账是同一份事实源的**视图**，不存在两版对不上。
 
+## 可验证性：自带评测，不只是测试
+
+```bash
+python3 tools/eval.py                 # 14 个合成用例
+# receipt 评测：14/14 通过｜漏拦 0｜误拦 0｜其它不符 0｜总耗时 ~2.7s
+```
+
+每个用例都声明**期望的退出码 + 最终状态**，跑的是真实 pipeline：
+
+| 场景 | 期望 |
+|---|---|
+| 完整证据 | 0 / 已闭环 |
+| 默认干跑 | 0 / 待执行（未执行） |
+| 缺备份 / 缺回读 / 缺回滚 | 1 / 未进入下一步 |
+| 预检失败 | 1 / 已登记（什么都不做） |
+| 备份失败或产物为空 | 1 / 已预检 |
+| 批准点未批准 | 1 / 待执行 |
+| 执行失败 / 回读不一致 / 超时 | 3 / 已执行（不闭环） |
+| 重复执行（数据已改过） | 1 / 已登记（预检拦下） |
+
+有任一「漏拦 / 误拦 / 结果不符」即退出码 1——**数字可以自己复现**，语料全部合成，不连数据库。
+
+## 第三方依赖
+
+运行时**零第三方依赖**（Python 标准库）；仓库内不含任何第三方代码；示例与测试数据全部合成。
+
 ## 安装
 
 ```bash
@@ -262,7 +288,7 @@ core/           机制层：config / schema / store / gate / clock / errors
                 M2 新增 parser（聊天解析）、classifier（类型判定）、sla（时间指标）
                 M3 新增 provenance（数字 → 事件 → 原始消息）
 report/         产出层：scan（交付前门禁）、render（Markdown/文本/JSON）、docx（OOXML）、ledger（台账视图）
-tools/          发布前自检：客户标识（词表外置）+ PII
+tools/          发布前自检（客户标识 + PII）、合成语料评测（eval.py）
 adapters/       接入层：csv / jsonl 导出格式 → 统一聊天文本
 cli.py          命令行入口：demo/new/advance/approve/show/list/integrity/rollback/redact/verify/scan
 config/         口径配置：default.zh-CN.json、sample.cleaning.json、generic.zh-CN.json（run 默认）

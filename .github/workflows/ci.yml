@@ -1,0 +1,25 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.8", "3.11"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: 全量测试
+        run: python -m unittest discover -s tests -v
+      - name: 评测（该拒拒了吗）
+        run: python tools/eval.py
+      - name: 敏感门禁自测
+        run: python cli.py scan --selftest
+      - name: 演示可运行
+        run: python cli.py demo --dir "${RUNNER_TEMP}/demo" > /dev/null
