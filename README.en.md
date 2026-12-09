@@ -113,7 +113,7 @@ you can reproduce the numbers yourself.
 
 ```bash
 # 30-second install check
-pip install -e . && receipt --version    # → receipt 0.3.6
+pip install -e . && receipt --version
 
 receipt --help
 

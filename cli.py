@@ -917,6 +917,10 @@ def cmd_demo(args) -> int:
     print(f"最终状态：{info['status_label']}　工单：{info['ticket']}")
     problems = store.integrity()
     print(f"事实源校验：{'健康' if not problems else problems}")
+    # 收尾清理：demo 沙箱里不留锁文件（它只是写锁的旁路文件）
+    for name in sorted(os.listdir(demo_dir)):
+        if name.startswith("tickets.jsonl.") and name.endswith(".lock"):
+            os.remove(os.path.join(demo_dir, name))
     print(f"拒绝路径演示：{len(refusals)} 条全部按预期被拒绝")
     for title in refusals:
         print(f"  - {title}")

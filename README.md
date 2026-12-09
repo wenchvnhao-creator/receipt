@@ -108,7 +108,7 @@ python3 tools/eval.py                 # 24 个合成用例
 
 ```bash
 # 30 秒确认装上了
-pip install -e . && receipt --version    # → receipt 0.3.6
+pip install -e . && receipt --version
 
 receipt --help
 ```
