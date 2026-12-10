@@ -1,363 +1,298 @@
 # receipt
 
-[English](README.en.md) | **中文**
+**English** | [中文](README.zh-CN.md)
 
-![license](https://img.shields.io/badge/license-Apache--2.0-blue) ![python](https://img.shields.io/badge/python-3.8%2B-brightgreen) ![deps](https://img.shields.io/badge/dependencies-0-brightgreen) ![eval](https://img.shields.io/badge/eval-26%2F26-brightgreen)
+![ci](https://github.com/wenchvnhao-creator/receipt/actions/workflows/ci.yml/badge.svg) ![license](https://img.shields.io/badge/license-Apache--2.0-blue) ![python](https://img.shields.io/badge/python-3.8%2B-brightgreen) ![deps](https://img.shields.io/badge/dependencies-0-brightgreen) ![eval](https://img.shields.io/badge/eval-26%2F26-brightgreen)
 
-> 危险命令照跑，但要留下回执。
+**A CLI that runs risky, one-off changes — SQL updates, migrations, config edits — behind four gates, and leaves a receipt behind.**
+
+> No backup, no execution. No verification, no completion.
+
+`receipt run` wraps the command that changes data. You also give it the evidence: a read-only precheck with an
+expected row count (`hits=N`), a backup, a read-back verification, and a rollback plan. If any piece is missing,
+**the main command is not started**. Every run produces a Markdown receipt with the exact command, exit codes,
+backup sha256, hit count and next steps — ready to attach to a ticket or an incident review.
 
 ![demo](docs/demo.gif)
 
-<p align="center"><sub>真实命令输出：拒绝 → 干跑 → 执行 → 台账（横屏 10 秒，已 <code>pip install</code> 后使用 <code>receipt</code> 命令）。动图不显示时看 <a href="docs/demo.png">静态首帧</a>。</sub></p>
+<p align="center"><sub>Real output: refused → dry run → execute → ledger (10s). Uses the installed <code>receipt</code> command; <a href="docs/demo.png">static frame</a> if the GIF does not load.</sub></p>
 
-给「会改东西」的命令加四道保险：**预检 → 备份 → 执行 → 回读**。
-没有备份不执行，没有回读不算完成。跑完产出一份 Markdown 回执，底部直接带一行台账。
+## Should you use it?
+
+| If you… | Then… |
+|---|---|
+| change production data by hand (SQL, scripts, migrations, config) | ✅ this is for you |
+| want proof of what ran, when, by whom, with which backup | ✅ this is for you |
+| already use Yearning / Bytebase / Archery for SQL approval | ✅ keep them; use receipt for what they cannot model |
+| want a web UI, multi-user roles, automated approvals | ❌ not this project |
+| need PDF/OCR/entity-name redaction | ❌ out of scope |
+
+## 30 seconds, offline
+
+```bash
+git clone https://github.com/wenchvnhao-creator/receipt.git
+cd receipt
+python3 cli.py demo      # full state machine, including four refusal paths
+```
+
+Python 3.8+, no third-party dependencies, no network.
+
+## Quick start: gate one command
 
 ```bash
 python3 cli.py run \
-  --intent "规范化示例数据" \
+  --intent "normalize sample data" \
   --precheck "python3 examples/run/precheck.py data.json" --expect-hits 1 \
   --backup   "python3 examples/run/backup.py data.json /tmp/b.json" --backup-to /tmp/b.json \
   --verify   "python3 examples/run/verify.py data.json" \
-  --rollback "按备份文件复制回去" --scope record-only \
+  --rollback "copy the backup back" --scope record-only \
   -- python3 examples/run/migrate.py data.json
 
-# ✓ 干跑：已预检+备份，未执行（默认干跑，加 --execute 才真正执行）
-# → 回执 receipts/T-20261209-001.md
+# ✓ dry run: prechecked + backed up, nothing executed (default; add --execute to run)
+# → receipt: receipts/T-20261209-001.md
 ```
 
-有批准点时加 `--gate write --approved-by 王工`，否则停在待执行。
+Add `--gate write --approved-by <name>` when the change needs approval; otherwise it stops at "ready" and
+nothing is executed.
 
-> English quick start: `pip install -e . && receipt run --intent "normalize data" --precheck "..." --backup "..." --backup-to ... --verify "..." --rollback "..." --scope record-only -- ./migrate.py` — dry-run by default; add `--execute` to run. Exit codes: 0 ok / 1 refused / 2 env / 3 command failed.
+## What you get
 
-## 它防住什么
+Every run writes `receipts/T-<date>-<seq>.md` (labels come from `config/`; the Chinese preset is the default):
 
-| 事故 | 没有 receipt | 有 receipt |
-|---|---|---|
-| 没备份就改，改坏了不可逆 | 事后才发现 | 备份不存在或为空 → **主命令根本不启动** |
-| 改完没验证，以为好了 | 等用户报障 | 回读非 0 → **不算完成、不闭环** |
-| 手滑范围改大了 | 口头说"就改几条" | `--scope` 必填，未声明一律拒绝 |
-| 事后说不清谁改的、改了什么 | 聊天记录里翻 | 回执含命令、退出码、耗时、备份 sha256、数字出处 |
-| 台账月底补不出来 | 靠回忆还原 | 台账是事实源的**视图**，一条命令整表重生成 |
-
-## 为什么不直接用现成的变更/工单系统？
-
-审批平台（Jira、Yearning、Archery、Bytebase、自建审批机器人）管的是**申请**：谁提的、谁批的、什么时候执行。它们擅长这个，而且你大概率已经有一套。
-
-receipt 做的是另一件事：**真正把变更跑完，并带证据回来**。它不是替代品，可以是你现有流程的最后一公里：
-
-```
-工单已批准 → receipt run --execute ...
-          → 回执挂回工单（intent、台账引用）
-```
-
-工单系统给不了的三个性质：
-
-1. **任何命令，不只 SQL**——文件迁移、配置修改、证书替换、批量清理；
-2. **开跑之前就拒绝**——闸门在命令执行前判定，不是等工单点完"完成"之后；
-3. **一份可携带的产物**——命令、退出码、备份 sha256、回读结论、数字出处，能贴进工单，也能贴进事故复盘。
-
-如果你已经有 Yearning/Bytebase 管 SQL，继续用。把 receipt 用在它们建模不了的操作上，或者当作挂回它们工单的执行记录。
-
-## 四道门槛
-
-| 阶段 | 门槛 | 不过会怎样 |
-|---|---|---|
-| 预检 | `--precheck` 退出码必须为 0；声明 `--expect-hits` 时，stdout 必须输出 `hits=N` 且与期望相等 | 中止，连备份都不做 |
-| 备份 | `--backup-to` 指向的文件必须存在且非空 | 拒绝执行，主命令不启动 |
-| 批准 | 有 `--gate` 就必须给 `--approved-by` | 停在待执行 |
-| 回读 | `--verify` 必须给，且退出码为 0 | 不闭环，按回滚方案处理 |
-
-再加两个约束：`--rollback` 必填（写进回执与台账）；命令**不经 shell**（管道/通配符不生效，要 shell 语义请显式 `bash -c`，回执里看得见）。
-
-全文出现的两个词：**事实源**是一个只追加的 JSONL 文件——事实只写在这里；**视图**是从它生成的一切（台账、Markdown/文本/JSON 报告、docx）。改错靠追加事件，不是去改视图。
-
-## 为什么不是「多写个备份脚本」
-
-- 脚本靠自觉，receipt 靠机制：**证据不全就不启动主命令**，不是提示一下就继续；
-- 执行历史进 append-only 事实源，每一步都能 `trace` 回事件；
-- 回执与台账是同一份事实源的**视图**，不存在两版对不上。
-
-## 可验证性：自带评测，不只是测试
-
-```bash
-python3 tools/eval.py                 # 26 个合成用例
-# receipt 评测：26/26 通过｜漏拦 0｜误拦 0｜其它不符 0｜总耗时 ~2.7s
-```
-
-每个用例都声明**期望的退出码 + 最终状态**，跑的是真实 pipeline：
-
-| 场景 | 期望 |
+```markdown
+| 项目 | 值 |
 |---|---|
-| 完整证据 | 0 / 已闭环 |
-| 默认干跑 | 0 / 待执行（未执行） |
-| 缺备份 / 缺回读 / 缺回滚 | 1 / 未进入下一步 |
-| 预检失败 | 1 / 已登记（什么都不做） |
-| 备份失败或产物为空 | 1 / 已预检 |
-| 批准点未批准 | 1 / 待执行 |
-| 执行失败 / 回读不一致 / 超时 | 3 / 已执行（不闭环） |
-| 重复执行（数据已改过） | 1 / 已登记（预检拦下） |
+| 工单 | T-20261209-001 |
+| 结论 | 成功闭环 |
+| 影响范围 | 只改数据 |
+| 预检命中 | 期望 1 / 实际 1 |
+| 说明 | 已完成并闭环 |
+```
 
-有任一「漏拦 / 误拦 / 结果不符」即退出码 1——**数字可以自己复现**，语料全部合成，不连数据库。
+The same facts go into an append-only JSONL source, and the ledger view is regenerated from it with one command.
 
-## 第三方依赖
-
-运行时**零第三方依赖**（Python 标准库）；仓库内不含任何第三方代码；示例与测试数据全部合成。
-
-## 安装
+## Install
 
 ```bash
-# 30 秒确认装上了
+# 30-second install check
 pip install -e . && receipt --version
 
-receipt --help
+# published to PyPI as `receipt-kit` (the command stays `receipt`):
+pip install receipt-kit
+
+# older environments (setuptools < 61 / no wheel):
+python3 setup.py develop
 ```
 
-（仓库名与 PyPI 占用未查；本地开发与内网分发已可用。）
+No installation needed either: `python3 cli.py run ...` is equivalent to `receipt run ...`.
 
-## 真实套路演练
+## Why not just use an existing change/ticket system?
 
-`examples/address-change/` 用全合成数据把真实运维的**套路 A（证书邮寄地址修改）**跑了一遍：
-两处地址（主档 + 报名快照）、三档范围、双保险 WHERE、解密回读、防呆预检、备份 CSV。
-三档范围各是一条 `run` 命令，另附「重复执行被拒」与「回读不一致不闭环」两个失败演示。
+Approval platforms (Jira, Yearning, Archery, Bytebase, an in-house approval bot) manage the **request**: who asked,
+who approved, when it runs. They are good at that, and you probably already have one.
+
+`receipt` does a different job: it is the piece that actually runs the change and comes back with proof. It is not a
+replacement — it can be the last mile of your existing process:
+
+```
+ticket approved → receipt run --execute ...
+                → receipt is attached to the ticket (intent, ledger reference)
+```
+
+Three properties a ticket system does not give you:
+
+1. **Any command, not just SQL** — file migrations, config changes, certificate rotation, bulk cleanup.
+2. **Refuses before it starts** — the gate is evaluated before execution, not after the ticket is marked done.
+3. **A portable artifact** — a Markdown receipt with the command, exit codes, backup sha256, verification result and
+   provenance, ready to attach to the ticket or the incident review.
+
+If you already use Yearning/Bytebase for SQL, keep them. Use `receipt` for the operations they cannot model, or as
+the execution record attached to their ticket.
+
+## The four gates
+
+| Stage | Gate | If it fails |
+|---|---|---|
+| Precheck | `--precheck` must exit 0; with `--expect-hits`, stdout must print `hits=N` equal to the expected count | Abort — not even a backup is taken |
+| Backup | `--backup-to` must exist and be non-empty | Refuse to execute; the command never starts |
+| Approval | Any `--gate` requires `--approved-by` | Stop at "ready" |
+| Verify | `--verify` is required and must exit 0 | Not closed; follow the rollback plan |
+
+Two more constraints: `--rollback` is mandatory (it goes into the receipt and the ledger), and commands are
+executed **without a shell** (pipes, globs and redirections do not work; ask for `bash -c` explicitly and it will be
+visible in the receipt).
+
+Two terms used throughout: the **source** is one append-only JSONL file — the only place facts are written; a
+**view** is anything generated from it (the ledger, the Markdown/text/JSON report, the docx). Fixing a mistake means
+appending an event, not editing a view.
+
+## Why not just write another backup script?
+
+- Scripts rely on discipline. `receipt` relies on mechanism: **the main command is not started at all** when evidence is missing.
+- Execution history goes into an append-only source; every step can be expanded with `trace`.
+- The receipt and the ledger are **views** of the same source, so two versions cannot disagree.
+
+## Verifiable: a benchmark, not just tests
+
+```bash
+python3 tools/eval.py
+# receipt eval: 26/26 passed | missed refusals 0 | false denials 0 | other mismatches 0
+```
+
+Every case declares the **expected exit code and final state**, and runs the real pipeline:
+
+| Scenario | Expected |
+|---|---|
+| Complete evidence | 0 / closed |
+| Default dry run | 0 / ready (nothing executed) |
+| Missing backup / verify / rollback | 1 / stopped before the next state |
+| Precheck fails | 1 / registered (nothing done) |
+| Backup command fails or produces an empty file | 1 / prechecked |
+| Gate without approval | 1 / ready |
+| Execute fails / verify mismatches / timeout | 3 / executed (not closed) |
+| Re-running an already-applied change | 1 / registered (precheck stops it) |
+
+Any missed refusal, false denial or state mismatch exits 1. The corpus is fully synthetic, needs no database, and
+you can reproduce the numbers yourself.
+
+## Worked example: the address-change drill
+
+`examples/address-change/` replays a real operations pattern with synthetic data: two tables (main record plus a
+registration snapshot), three explicit scope tiers, double-insurance `WHERE` (primary key + old ciphertext),
+post-change read-back, and a backup CSV.
 
 ```bash
 python3 examples/address-change/seed.py /tmp/demo.db --force
-# 然后照 examples/address-change/README.md 里的命令跑 A / B / C 三档
+# then follow examples/address-change/README.md for tiers A / B / C
 ```
 
-## 它也能做服务台账
+## Beyond risky operations
 
-同一套引擎把「聊天记录 → 工单 → 状态机 → 月报」也覆盖了：建档必须留原话、每步进入条件缺证据即拒绝、报告里每个数字能点回原始消息。
-见下文「从聊天记录建档」「月报与溯源」。不用那部分也完全可以只把 receipt 当"危险操作保险"用。
-
-
+The same engine also covers a service ledger — chat logs → tickets → state machine → monthly report:
 
 ```bash
-bash quickstart.sh              # 全合成数据，产物落在临时目录
-bash quickstart.sh ./demo-out   # 指定产物目录
-```
-
-依次跑：状态机演示（含四条拒绝路径）→ 聊天建单 → CSV 格式转换 → 月报（含数字出处）→
-溯源 → 门禁自测 →（可选）全量测试。不需要网络，不需要安装依赖。
-
-## 快速开始（10 分钟）
-
-只需要 Python 3.8+，没有任何需要安装的依赖。
-
-```bash
-# 1. 看一遍完整链路：建档 → 预检 → 备份 → 待执行 → 待批准 → 执行 → 验证 → 入账 → 闭环
-#    中途会故意触发四条拒绝路径，证明"缺证据就进不了下一步"
-python3 cli.py demo
-
-# 2. 开始用自己的数据
-python3 cli.py new --kind data-change --source wechat \
-  --text "老师好，考生 A 的视频顺序错了，麻烦换一下（准考证 KS-0001）"
-
-# 3. 按主链推进：每一步都要带证据（工单号以第 2 步打印出来的为准）
-python3 cli.py advance --id T-20261209-001 --to precheck \
-  --evidence "read_scope=select id,seq from video where ticket='KS-0001'" \
-  --evidence expected_hits=2
-
-# 4. 随时查看当前状态、证据与流转历史
-python3 cli.py show --id T-20261209-001
-
-# 5. 校验事实源完整性（行号连续性、时间戳格式、字段完整）
-python3 cli.py integrity
-```
-
-`demo` 不需要任何参数，跑完会打印最终状态与事实源校验结果。
-
-## 脱敏与自证干净（M1）
-
-交付链路上有三道关，缺一不可：
-
-```bash
-# 1. 正向脱敏：证件号/手机号遮蔽，姓名按"精确名单"替换为 对象A、对象B…
-python3 cli.py redact --in 群聊节选.md --out 群聊节选_脱敏.md --names names.txt
-#   命令内部会立刻用源敏感集合回扫产物，命中不为 0 就退出码 1
-
-# 2. 反向核查：独立于脱敏实现，用源敏感集合回扫产物（表格与正文分开数）
-python3 cli.py verify --raw 群聊节选.md --product 月报.md --names names.txt
-
-# 3. 交付前门禁：凭据/私钥/证件号/手机号/公网 IP 全扫，FAIL 即非零退出
-python3 cli.py scan --path 交付物目录/
-python3 cli.py scan --selftest     # 内置 19 条自测，正例与误报反例同等重要
-```
-
-`names.txt` 一行一个姓名，`#` 开头为注释。
-
-**不重造脱敏**：本仓库自带的是"最小兜底"（证件号校验位、手机号、精确姓名名单），
-够用且零依赖。PDF 红章、手写签名、Word 占位符这类深水区交给外部脱敏服务，
-将来通过进程边界（MCP/HTTP）调用，不把它的代码并入本仓库——AGPL 组件尤其如此。
-
-## 从聊天记录建档（M2）
-
-```bash
-# 1. 先看草稿，不落盘：类型、对象标识、原话、首响是否达标
-python3 cli.py draft --in examples/chat/sample-chat.md
-python3 cli.py draft --in examples/chat/sample-chat.md --json   # 便于管道与二次处理
-
-# 2. 确认后建档到事实源（同一段聊天重复导入会自动跳过）
+python3 cli.py demo                                   # full state machine + four refusal paths
+python3 cli.py draft --in examples/chat/sample-chat.md # drafts, no writes
 python3 cli.py ingest --in examples/chat/sample-chat.md --source wechat
-
-# 3. 之后随时按原始时间戳重算首响与闭环，可逐条回原文核对
-python3 cli.py sla --id T-20261209-001
+python3 cli.py report --month 2026-12 --out report.md # every number cites its events
+python3 cli.py report --month 2026-12 --format docx --out report.docx
 ```
 
-三条纪律：
+Other pieces you can use independently:
 
-- **没有原话不建档**（宁缺勿造）；空消息、纯表情、只说"谢谢"的消息都会被跳过并写明原因。
-- **我方发言不作为工单来源**；判不出类型且没有对象标识就跳过，不猜。
-- 对象标识（准考证号/工单号）由配置里的正则提取，取不到就留空，不臆造。
+- **Redaction with self-proof** — `redact` masks ID cards, phone numbers and an explicit name list; `verify`
+  rescans the product with the source sensitive set (tables and paragraphs counted separately); `scan` is an
+  independent delivery gate with FAIL/WARN tiers and false-positive self-tests.
+- **Provenance** — each report number expands to events, then to the original message timestamp; `trace --seq N`
+  shows the chain, `trace --check` verifies every event can be traced.
+- **docx without dependencies** — `report --format docx` writes OOXML directly with `zipfile` (no `python-docx`);
+  the text is extracted again and re-scanned before the file is written.
+- **Format adapters** — `convert --from csv|jsonl` normalizes exported chat logs into the internal format.
 
-时间戳支持三种格式：ISO（`2026-12-09 10:02`）、中文日期（`2026年12月9日 10:05`）、
-月-日（`12-09 10:20`，必须配 `--year`——缺年份的时间戳一律不接受）。
-
-## 月报与溯源（M3）
-
-```bash
-# 1. 生成月报：每个数字都带算法与事件出处，产物自带「数字出处」附录
-python3 cli.py report --month 2026-12 --out 月报.md
-
-# 2. 同一份事实源，三种视图，数字只算一次（所以不可能两版对不上）
-python3 cli.py report --format text
-python3 cli.py report --format json
-
-# 3. 把任一数字的出处展开到原始消息
-python3 cli.py trace --seq 3
-python3 cli.py trace --check     # 全量自检：每个事件都能回溯到工单与原始消息
-```
-
-- 指标表里的「出处」列是事件序号，附录逐条列出「事件 → 原始消息时间 → 原话摘录」。
-- 原话摘录在进报告前先脱敏（证件号/手机号自动遮蔽；姓名需 `--names` 名单）。
-- **生成后自动跑敏感门禁**：FAIL 就拒绝落盘、退出码 1——不会产出带敏感内容的"交付物"。
-
-## 交付物：Markdown 与 docx（M4）
-
-```bash
-python3 cli.py report --month 2026-12 --out 月报.md
-python3 cli.py report --month 2026-12 --format docx --out 月报.docx
-```
-
-docx 用标准库 `zipfile` 直接写 OOXML（`[Content_Types].xml` + `_rels/.rels` + `word/document.xml`），
-不引 python-docx 之类的第三方依赖；内容与 Markdown 同源，数字必然一致（N8）。
-写出前会从 docx 里抽回文字再跑一遍敏感门禁。
-
-## 接入你自己的导出格式（M4）
-
-```bash
-python3 cli.py convert --in 导出的聊天.csv  --from csv   --out chat.md
-python3 cli.py convert --in 导出的消息.jsonl --from jsonl --out chat.md
-```
-
-- CSV：表头至少三列，支持中英文列名（时间/time、说话人/speaker、内容/text）。
-- JSONL：每行 `{"at": "...", "speaker": "...", "text": "..."}`，键名同样支持中文。
-- 转换会解析并**补齐年份与时区**，产物自包含，后续 `draft` / `ingest` 不用再带 `--year`。
-
-## 九态状态机
+## The nine-state machine
 
 ```
 intake → precheck → backup → ready → executed → verified → ledgered → closed
-                                    ↘ blocked（仅当存在未批准的批准点）
+                                    ↘ blocked（only while approvals are pending）
 ```
 
-每个状态的进入条件（原样继承自真实运维现场的纪律）：
-
-| 状态 | 进入条件 |
+| State | Entry condition |
 |---|---|
-| 已登记 `intake` | 有来源 + 原话 |
-| 已预检 `precheck` | 有只读查询范围 + 期望命中数 |
-| 已备份 `backup` | 备份文件已生成（**文件真的存在**） |
-| 待执行 `ready` | 有变更方案 + 回滚方案 + **影响范围档位** |
-| 已执行 `executed` | 有执行人 + 执行时间 + 备份仍在 |
-| 已验证 `verified` | 有回读比对结论 |
-| 已入账 `ledgered` | 台账引用非空 |
-| 已闭环 `closed` | 处理结果在配置的结果枚举内 |
-| 待批准 `blocked` | 仅当存在未批准的批准点 |
+| `intake` | source + verbatim original message |
+| `precheck` | read-only scope + expected hit count |
+| `backup` | the backup file really exists |
+| `ready` | change plan + rollback plan + explicit scope tier |
+| `executed` | executor + execution time + backup still present |
+| `verified` | read-back comparison result |
+| `ledgered` | ledger reference is not empty |
+| `closed` | result is one of the configured values |
+| `blocked` | only when approvals are pending |
 
-两条最值钱的纪律：
+The two most valuable rules:
 
-1. **影响范围未声明即为空，不许默认全改。**
-2. **批准点非空时只能停在待批准，系统不自行推进**——批准也只是解除阻塞，推进仍要人再下一条命令。
+1. **Scope unset means empty — never default to "change everything".**
+2. **When approvals are pending, the only reachable state is `blocked`.** Approving removes the block; advancing
+   still requires another explicit command from a human.
 
-## 换一个行业，核心代码零改动
+## One codebase, many domains
 
-所有业务词汇都在配置里：状态显示名、工单类型、来源渠道、处理结果、批准点、影响范围档位、阈值。
+Every business word lives in config: state labels, ticket kinds, sources, results, approval points, scope tiers,
+thresholds. The same `src/receipt_kit/core/` runs a completely different vocabulary:
 
 ```bash
-python3 cli.py config                               # 当前口径
-python3 cli.py --config config/sample.cleaning.json config   # 家政保洁派工口径
+python3 cli.py config
+python3 cli.py --config config/sample.cleaning.json config
 ```
 
-`config/sample.cleaning.json` 是与 `default.zh-CN.json` 完全不同的一套词汇（接单/看现场/派工/回访/完工），
-用同一份 `src/receipt_kit/core/` 跑同一条状态机——测试 `tests/test_config.py::ConfigSwapTests` 就在断言这件事。
+## Data and safety
 
-## 事实源与安全
+- The source of truth is a single append-only JSONL file: no update, no delete. Corrections are appended events.
+- **Write lock**: concurrent appends on the same machine are serialized through a sidecar lock file (POSIX fcntl / Windows msvcrt); default wait is 10s, then it fails rather than interleaving.
+- **Hash chain**: every line carries `prev` and `h`; `integrity` detects changed or deleted lines (any edit or removal breaks the chain).
+  Honest limit: there is no external anchor — it protects against accidental edits and deletions, **not against a deliberate rewrite** (an adversary can recompute the whole chain).
+  For external evidence, hand over the tail digest from `receipt integrity --digest` together with the receipt.
+- Every write is backed up first; after writing, the line count must be `before + 1`, otherwise it fails with the
+  backup path so you can roll back.
+- Timestamps always carry a year and a timezone (`2026-12-09T10:00:00+08:00`); month-day formats are rejected —
+  a classic cause of cross-year accounting errors.
+- The core layer has no network access, no database, no third-party packages; `tests/test_purity.py` scans imports
+  with AST so this cannot silently rot.
+- All test data is synthetic; synthetic values are explicitly listed in `tools/pii-allowlist.txt`.
+- Release check: `python3 tools/release_check.py . --deny-file <private-terms.txt>` (the term list lives outside
+  the repo) must report zero failures.
 
-- 事实源是一个 JSONL 文件，**只追加**：没有 update、没有 delete。修正靠追加更正事件。
-- **写锁**：同机多进程追加通过旁路锁文件串行化（POSIX fcntl / Windows msvcrt），默认最多等 10 秒，超时报错而不是交错写入。
-- **哈希链**：每行带 `prev` 与 `h`，`integrity` 能发现被改动或删除的行（改一行、删一行都会报链断裂/哈希不符）。
-  诚实边界：没有外部锚点，**防误改/误删，不防蓄意重写**（对手可以把整条链重算一遍）。
-  对外举证时把 `receipt integrity --digest` 输出的链尾哈希与回执一起交给第三方留档。
-- **每次写入前自动备份**，写入后校验"行数 = 写前 + 1"，不一致立即报错并给出备份路径。
-- 时间戳一律带年份与时区（`2026-12-09T10:00:00+08:00`）；"月-日"格式会被直接拒绝——跨年统计出错的经典原因。
-- 核心层不联网、不碰数据库、不引第三方包；`tests/test_purity.py` 用 AST 扫描 import 来保证这条不被悄悄破坏。
-- 仓库内测试数据**全部合成**，不含任何真实个人信息；合成样本在 `tools/pii-allowlist.txt` 里显式登记。
-- 发布前自检：`python3 tools/release_check.py . --deny-file <客户标识词表>`（词表放仓库外），FAIL 必须为 0。
+## Exit codes
 
-## 退出码
-
-| 码 | 含义 |
+| Code | Meaning |
 |---|---|
-| 0 | 成功 |
-| 1 | 业务规则拒绝（缺证据、跳步、批准点未过、备份缺失） |
-| 2 | 配置或事实源错误（JSON 非法、文件损坏、路径不对） |
-| 3 | 被包装的命令失败、回读不一致或超时 |
+| 0 | success |
+| 1 | business rule refused (missing evidence, skipped state, pending approval, missing backup) |
+| 2 | configuration or store error (invalid JSON, corrupt file, wrong path) |
+| 3 | the wrapped command failed, verification mismatched, or it timed out |
 
-脚本与 CI 只看退出码，不看输出里的对勾。
+Scripts and CI should read the exit code, not the checkmarks in the output.
 
-## 目录结构
+## Layout
 
 ```
-src/receipt_kit/          安装后唯一的顶级包（不再污染 core / report / runner 命名空间）
-├── core/                 机制层：config / schema / store / gate / clock / errors
-│                         以及 redact、verify、parser、classifier、sla、provenance
-├── report/               产出层：scan（交付门禁）、render（Markdown/文本/JSON）、docx、ledger
-├── runner/               执行层：run 四段编排 + 回执渲染（唯一允许 subprocess 的层）
-├── adapters/             接入层：csv / jsonl 导出格式 → 统一聊天文本
-├── cli.py                命令行实现
-└── config/               随包配置（与仓库根 config/ 字节一致，测试保证）
-cli.py                    零安装入口（3 行 shim，保留 `python3 cli.py ...` 用法）
-config/                   口径配置：default.zh-CN.json、sample.cleaning.json、generic.zh-CN.json
-tools/                    发布前自检（客户标识 + PII）、合成语料评测（eval.py）、MANIFEST 生成
-tests/                    321 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出"
-examples/                 合成示例（状态机、聊天记录、危险操作、地址修改演练）
-quickstart.sh             一条命令跑通全链（无网络、无依赖）
+src/receipt_kit/          the only top-level package installed (no `core` / `report` namespace pollution)
+├── core/                 mechanisms: config / schema / store / gate / clock / errors
+│                         plus redact, verify, parser, classifier, sla, provenance
+├── report/               outputs: scan (delivery gate), render (Markdown/text/JSON), docx, ledger
+├── runner/               execution: the four-stage run pipeline + receipt rendering (only layer allowed to spawn processes)
+├── adapters/             csv / jsonl exports → unified chat text
+├── cli.py                CLI implementation
+└── config/               packaged presets (byte-identical to repo-root config/, asserted by a test)
+cli.py                    zero-install entry point (3-line shim; `python3 cli.py ...` still works)
+config/                   presets: default.zh-CN.json, sample.cleaning.json, generic.zh-CN.json
+tools/                    release check (private terms + PII), synthetic benchmark (eval.py), MANIFEST generator
+tests/                    321 tests, focused on "refuse when you must" and "catch when you must"
+examples/                 synthetic demos (state machine, chat logs, risky operation, address-change drill)
+quickstart.sh             one command end-to-end, offline, no dependencies
 ```
 
-## 当前进度
+## Status
 
-| 阶段 | 内容 | 状态 |
+| Milestone | Content | State |
 |---|---|---|
-| M0 | 配置 + 状态机 + 事实源 + 批准点 + CLI | ✅ 已完成 |
-| M1 | 脱敏 + 反向核查 + 交付前扫描 | ✅ 已完成（最小兜底后端） |
-| M2 | 文本解析 + 类型判定 + 时间指标 | ✅ 已完成 |
-| M3 | 溯源链 + 渲染 | ✅ 已完成（Markdown/文本/JSON） |
-| M4 | 适配器 + 示例 + 文档 | ✅ 已完成 |
-| M5 | 危险操作回执 `run` + 台账视图（原型） | ✅ 可运行 |
+| M0 | config + state machine + fact source + approval gate + CLI | done |
+| M1 | redaction + reverse verification + delivery scan | done (minimal fallback backend) |
+| M2 | text parsing + classification + time metrics | done |
+| M3 | provenance + rendering | done (Markdown/text/JSON) |
+| M4 | adapters + examples + docs | done |
+| M5 | risky-operation `run` + ledger view | working prototype |
 
-设计方案上**不重造多格式脱敏**：已有成熟方案（可逆占位符气闸）负责"内容出不出去"，
-本项目只做它不做的两件事——**反向核查**（用源敏感集合回扫产物）与**过程留痕**。
+This project deliberately does **not** rebuild multi-format redaction: mature reversible-placeholder tools already
+handle "does the content leave the machine". It focuses on what they do not — **reverse verification** (rescan the
+product with the source sensitive set) and **process evidence** (receipts, ledger, provenance).
 
-M1 已落地的是"最小兜底"后端：证件号校验位、手机号、精确姓名名单。外部脱敏服务接入仍等 D-4 决策
-（见 `docs/DECISIONS.md`），接的时候只走进程边界，不进源码树。
+Documentation is Chinese-first; this English README is maintained alongside it.
 
-变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+See [CHANGELOG.md](CHANGELOG.md) for the change history.
 
-## 许可证
+## License
 
-[Apache-2.0](LICENSE)，全文与 Apache 官方发布文本逐字一致。
+[Apache-2.0](LICENSE), matching the official Apache text verbatim.
 
-代码依据真实运维现场提炼的**机制**从零重写，不复制任何既有工程源码；
-归属确认（职务作品 / 客户合同 IP 条款）仍是项目所有人的决定，见 [docs/DECISIONS.md](docs/DECISIONS.md)。
+The mechanisms were distilled from a real operations environment and rewritten from scratch; no client source code
+was copied. Ownership review remains the project owner's decision — see [docs/DECISIONS.md](docs/DECISIONS.md).

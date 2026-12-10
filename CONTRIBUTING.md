@@ -24,7 +24,7 @@ python3 cli.py scan --selftest              # 交付门禁自测
 
 - 一次提交只做一件事；提交信息用中文，首行写清「做了什么」，正文可写「为什么」。
 - 改了行为就同时改测试与 `CHANGELOG.md`。
-- 文档改动请同时更新中英文 README（`README.md` / `README.en.md`）。
+- 文档改动请同时更新中英文 README（`README.md`（英文）/ `README.zh-CN.md`（中文））。
 - 发布前跑三件事：全量测试、`tools/eval.py`、`tools/release_check.py`（词表在仓库外），三者都必须 0 失败。
 
 ## 新增一条评测用例
