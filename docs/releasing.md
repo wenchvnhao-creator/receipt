@@ -12,7 +12,7 @@
 3. 本地执行：
 
 ```bash
-cd ~/Documents/receipt
+cd ~/receipt
 git remote add origin git@github.com:wenchvnhao-creator/receipt.git
 git push -u origin main --tags
 ```
@@ -21,7 +21,7 @@ git push -u origin main --tags
 
 ```bash
 brew install gh && gh auth login
-cd ~/Documents/receipt
+cd ~/receipt
 gh repo create receipt --private --source=. --remote=origin --push
 git push origin --tags
 ```
@@ -85,7 +85,7 @@ cd /tmp/receipt-check && bash quickstart.sh /tmp/receipt-demo
 `guardrail-kit` 同理，建议私有仓库名 `guardrail-kit`：
 
 ```bash
-cd ~/Documents/guardrail-kit
+cd ~/guardrail-kit
 git remote add origin git@github.com:wenchvnhao-creator/guardrail-kit.git
 git push -u origin main --tags
 ```
