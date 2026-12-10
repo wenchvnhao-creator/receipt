@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import subprocess
 import time
 from dataclasses import dataclass
@@ -42,6 +43,25 @@ class CommandResult:
     @property
     def ok(self) -> bool:
         return self.exit_code == 0 and not self.timed_out
+
+
+_HITS_PATTERN = re.compile(r"^\s*hits\s*=\s*(\d+)\s*$", re.MULTILINE)
+
+
+def read_hits(result: "CommandResult") -> Optional[int]:
+    """从预检输出里读最后一处 `hits=N`（完整日志优先，回退到截断摘要）。"""
+    text = ""
+    path = getattr(result, "stdout_path", "") or ""
+    if path and os.path.isfile(path):
+        try:
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                text = handle.read()
+        except OSError:
+            text = ""
+    if not text:
+        text = getattr(result, "stdout_excerpt", "") or ""
+    matches = _HITS_PATTERN.findall(text)
+    return int(matches[-1]) if matches else None
 
 
 def _read_excerpt(path: str) -> str:

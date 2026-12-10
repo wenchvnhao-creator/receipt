@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import os
-import re
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from receipt_kit.core import gate as gate_mod
@@ -19,7 +18,7 @@ from receipt_kit.core.clock import now_iso
 from receipt_kit.core.config import Config
 from receipt_kit.core.errors import Refused, StoreError
 from receipt_kit.core.store import Store
-from receipt_kit.runner.exec import RunnerError, run_argv, sha256_file
+from receipt_kit.runner.exec import RunnerError, read_hits, run_argv, sha256_file
 from receipt_kit.runner.receipt import render_receipt
 from receipt_kit.runner.types import (
     EXIT_COMMAND,
@@ -30,25 +29,6 @@ from receipt_kit.runner.types import (
     RunSpec,
     Stage,
 )
-
-
-_HITS_PATTERN = re.compile(r"^\s*hits\s*=\s*(\d+)\s*$", re.MULTILINE)
-
-
-def _read_hits(result: Any) -> Optional[int]:
-    """从预检的完整 stdout 里读最后一行 `hits=N`（日志文件优先，回退到截断摘要）。"""
-    text = ""
-    path = getattr(result, "stdout_path", "") or ""
-    if path and os.path.isfile(path):
-        try:
-            with open(path, encoding="utf-8", errors="replace") as handle:
-                text = handle.read()
-        except OSError:
-            text = ""
-    if not text:
-        text = getattr(result, "stdout_excerpt", "") or ""
-    matches = _HITS_PATTERN.findall(text)
-    return int(matches[-1]) if matches else None
 
 
 def _intent_text(spec: RunSpec) -> str:
@@ -170,7 +150,7 @@ def run(
             )
         observed_hits: Optional[int] = None
         if spec.expect_hits is not None:
-            observed_hits = _read_hits(result)
+            observed_hits = read_hits(result)
             state["observed_hits"] = observed_hits
             if observed_hits is None:
                 note("预检未按约定报告命中数（stdout 需输出一行 hits=N）")

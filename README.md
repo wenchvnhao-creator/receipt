@@ -139,6 +139,22 @@ README containing the exact `receipt run` command. Credentials stay in environme
 (`RECEIPT_PG_DSN`, `RECEIPT_MYSQL_*`, `RECEIPT_SQLITE_DB`); no connection string is written into the repo.
 The generated scripts are templates: review the WHERE clause and expected counts before use.
 
+## Plan before approval
+
+An approver needs to see *what will change*, not just a command string. `receipt plan` runs only read-only commands and
+writes a Markdown plan: hit count, sample rows, the exact command, the rollback and a checklist.
+
+```bash
+receipt plan --intent "migrate users" \
+  --precheck "bash adapters/users/precheck.sh" --expect-hits 2 \
+  --preview "bash adapters/users/preview.sh" \
+  --rollback "restore from backup CSV" --scope record-only \
+  --out plan.md -- ./migrate.py
+```
+
+It never touches the fact source or the data; execution still goes through `receipt run`. If the precheck fails or the
+hit count mismatches, the plan is written anyway — marked **not submittable**, with the reason.
+
 ## Why not just use an existing change/ticket system?
 
 Approval platforms (Jira, Yearning, Archery, Bytebase, an in-house approval bot) manage the **request**: who asked,
@@ -335,7 +351,7 @@ src/receipt_kit/          the only top-level package installed (no `core` / `rep
 cli.py                    zero-install entry point (3-line shim; `python3 cli.py ...` still works)
 config/                   presets: default.zh-CN.json, sample.cleaning.json, generic.zh-CN.json
 tools/                    release check (private terms + PII), synthetic benchmark (eval.py), MANIFEST generator
-tests/                    348 tests, focused on "refuse when you must" and "catch when you must"
+tests/                    356 tests, focused on "refuse when you must" and "catch when you must"
 examples/                 synthetic demos (state machine, chat logs, risky operation, address-change drill)
 quickstart.sh             one command end-to-end, offline, no dependencies
 ```

@@ -36,6 +36,8 @@ class RenderTests(unittest.TestCase):
         self.assertIn("hits=${hits}", files["precheck.sh"])
         self.assertIn("RECEIPT_PG_DSN", files["precheck.sh"])
         self.assertIn("count(*)", files["precheck.sql"])
+        self.assertIn("LIMIT 20", files["preview.sql"])
+        self.assertIn("preview.sql", files["preview.sh"])
         self.assertIn("\\\\copy", files["backup.sql"])
         self.assertIn("STDOUT", files["backup.sql"])
         self.assertIn("receipt run", files["README.md"])
@@ -160,6 +162,10 @@ class SqliteEndToEndTests(unittest.TestCase):
         precheck = subprocess.run(["bash", self.script("precheck.sh")], env=self.env,
                                   capture_output=True, text=True, check=True)
         self.assertIn("hits=2", precheck.stdout)
+
+        preview = subprocess.run(["bash", self.script("preview.sh")], env=self.env,
+                                 capture_output=True, text=True, check=True)
+        self.assertIn("old", preview.stdout)
 
         backup = os.path.join(self.dir, "backup.csv")
         subprocess.run(["bash", self.script("backup.sh"), backup], env=self.env,

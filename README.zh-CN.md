@@ -133,6 +133,22 @@ receipt adapter postgres \
 （`RECEIPT_PG_DSN`、`RECEIPT_MYSQL_*`、`RECEIPT_SQLITE_DB`），不会写进仓库。
 生成的是**模板**：WHERE 条件与期望行数需要你按实际变更核对。
 
+## 审批前先出方案
+
+审批人需要看到「到底会改什么」，而不是一串命令。`receipt plan` 只跑只读命令，生成一份 Markdown 方案：
+命中数、样例数据、要执行的命令、回滚方案、审批检查清单。
+
+```bash
+receipt plan --intent "迁移用户表" \
+  --precheck "bash adapters/users/precheck.sh" --expect-hits 2 \
+  --preview "bash adapters/users/preview.sh" \
+  --rollback "按备份 CSV 还原" --scope record-only \
+  --out plan.md -- ./migrate.py
+```
+
+它不写事实源、不改数据；真正执行仍然走 `receipt run`。预检失败或命中数不符时，方案照样生成，
+但会标记为**不可提交**并写明原因。
+
 ## 为什么不直接用现成的变更/工单系统？
 
 审批平台（Jira、Yearning、Archery、Bytebase、自建审批机器人）管的是**申请**：谁提的、谁批的、什么时候执行。它们擅长这个，而且你大概率已经有一套。
@@ -428,7 +444,7 @@ src/receipt_kit/          安装后唯一的顶级包（不再污染 core / repo
 cli.py                    零安装入口（3 行 shim，保留 `python3 cli.py ...` 用法）
 config/                   口径配置：default.zh-CN.json、sample.cleaning.json、generic.zh-CN.json
 tools/                    发布前自检（客户标识 + PII）、合成语料评测（eval.py）、MANIFEST 生成
-tests/                    348 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出"
+tests/                    356 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出"
 examples/                 合成示例（状态机、聊天记录、危险操作、地址修改演练）
 quickstart.sh             一条命令跑通全链（无网络、无依赖）
 ```

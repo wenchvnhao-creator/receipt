@@ -49,6 +49,7 @@ from receipt_kit.report import render as render_mod
 from receipt_kit.report import scan as scan_mod
 from receipt_kit.report import search as search_mod
 from receipt_kit.runner import pipeline as run_pipeline
+from receipt_kit.runner import plan as plan_mod
 from receipt_kit.runner.exec import RunnerError
 from receipt_kit.runner.types import RunSpec
 
@@ -379,6 +380,35 @@ def _run_cfg(args):
 
 def _split_command(value):
     return shlex.split(value) if value else None
+
+
+def cmd_plan(args) -> int:
+    spec = plan_mod.PlanSpec(
+        intent=args.intent,
+        precheck=_split_command(args.precheck),
+        command=[item for item in (args.command or []) if item != "--"],
+        rollback=args.rollback,
+        scope=args.scope,
+        expect_hits=args.expect_hits,
+        preview=_split_command(args.preview) if args.preview else [],
+        ticket_ref=args.ticket_id or "",
+        by=args.by or "",
+        timeout=args.timeout,
+        cwd=args.cwd,
+        log_dir=args.log_dir,
+        out=args.out,
+    )
+    result = plan_mod.build(spec)
+    if result.observed_hits is not None:
+        print(f"  预检命中：{result.observed_hits}" + (f"（期望 {args.expect_hits}）" if args.expect_hits is not None else ""))
+    if result.exit_code == plan_mod.EXIT_OK:
+        ok(f"方案已生成：{result.path}")
+        print("  下一步：把方案发给审批人；批准后用 receipt run 执行。")
+        return 0
+    bad(f"方案不可提交：{result.message}")
+    if result.path and os.path.exists(result.path):
+        print(f"  方案（含原因）：{result.path}")
+    return result.exit_code
 
 
 def cmd_search(args) -> int:
@@ -1087,6 +1117,24 @@ def build_parser() -> argparse.ArgumentParser:
     sub = subparsers.add_parser("sla", parents=[common], help="按原始时间戳重算首响与闭环（可复核）")
     sub.add_argument("--id", required=True, help="工单号")
     sub.set_defaults(func=cmd_sla)
+
+    sub = subparsers.add_parser(
+        "plan", parents=[common], help="生成变更方案：只读预检 + 影响预览（给审批人看，不写事实源）"
+    )
+    sub.add_argument("--intent", required=True, help="这次变更要做什么")
+    sub.add_argument("--precheck", required=True, help="只读预检命令（必须输出 hits=N）")
+    sub.add_argument("--expect-hits", dest="expect_hits", type=int, help="期望命中数；声明后会校验")
+    sub.add_argument("--preview", help="只读预览命令（例如适配器生成的 preview.sh）")
+    sub.add_argument("--rollback", required=True, help="回滚方案")
+    sub.add_argument("--scope", required=True, help="影响范围档位 id")
+    sub.add_argument("--ticket-id", dest="ticket_id", help="外部工单号（写进方案）")
+    sub.add_argument("--by", help="发起人")
+    sub.add_argument("--out", required=True, help="方案输出路径（Markdown）")
+    sub.add_argument("--timeout", type=int, default=300, help="每个命令的超时秒数")
+    sub.add_argument("--cwd", help="命令的工作目录")
+    sub.add_argument("--log-dir", dest="log_dir", default="receipts/logs", help="只读命令日志目录")
+    sub.add_argument("command", nargs=argparse.REMAINDER, help="在 -- 之后的真正执行命令（只写进方案，不执行）")
+    sub.set_defaults(func=cmd_plan)
 
     sub = subparsers.add_parser("search", parents=[common], help="检索事实源（关键词/执行人/工单/类型/时间）")
     sub.add_argument("--term", "-t", help="关键词（对事件内容做子串匹配）")

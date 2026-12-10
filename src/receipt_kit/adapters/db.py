@@ -82,6 +82,13 @@ def _select_sql(spec: DbAdapterSpec) -> str:
     return f"SELECT * FROM {spec.table} WHERE {_where(spec)};\n"
 
 
+PREVIEW_ROWS = 20
+
+
+def _preview_sql(spec: DbAdapterSpec) -> str:
+    return f"SELECT * FROM {spec.table} WHERE {_where(spec)} LIMIT {PREVIEW_ROWS};\n"
+
+
 def _pg_env() -> str:
     return ': "${RECEIPT_PG_DSN:?请设置 RECEIPT_PG_DSN，例如 postgresql://user@host:5432/db}"'
 
@@ -173,6 +180,27 @@ echo "verify ok: ${actual} rows match"
 '''
 
 
+def _preview_sh(spec: DbAdapterSpec) -> str:
+    common = """#!/usr/bin/env bash
+# 影响预览：只读，打印前 20 行给审批人看（给 receipt plan --preview 用）
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+"""
+    if spec.dialect == "postgres":
+        body = f"""{_pg_env()}
+psql "$RECEIPT_PG_DSN" -v ON_ERROR_STOP=1 -f "$HERE/preview.sql"
+"""
+    elif spec.dialect == "mysql":
+        body = f"""{_mysql_env()}
+mysql --table < "$HERE/preview.sql"
+"""
+    else:
+        body = f"""{_sqlite_env()}
+sqlite3 -header -column "$RECEIPT_SQLITE_DB" < "$HERE/preview.sql"
+"""
+    return common + body
+
+
 def _rollback_md(spec: DbAdapterSpec) -> str:
     return f"""# 回滚说明：{spec.dialect} / {spec.table}
 
@@ -219,7 +247,19 @@ def _readme(spec: DbAdapterSpec) -> str:
 bash {out}/precheck.sh        # 输出形如 hits=2
 ```
 
-## 3. 用 receipt 门住这次变更
+## 3. 先生成审批方案（只读）
+
+```bash
+receipt plan --store data/receipts.jsonl \\
+  --intent "（写清这次变更要做什么）" \\
+  --precheck "bash {out}/precheck.sh" --expect-hits <上面 hits> \\
+  --preview "bash {out}/preview.sh" \\
+  --rollback "按 {out}/rollback.md 从备份 CSV 还原" \\
+  --scope record-only --out plan.md \\
+  -- <真正执行变更的命令>
+```
+
+## 4. 用 receipt 门住这次变更
 
 ```bash
 receipt run --store data/receipts.jsonl \\
@@ -235,11 +275,12 @@ receipt run --store data/receipts.jsonl \\
 
 不加 `--execute` 是干跑（只预检+备份）；确认无误后加 `--execute` 才真正执行。
 
-## 4. 文件说明
+## 5. 文件说明
 
 | 文件 | 作用 |
 |---|---|
 | `precheck.sql` / `precheck.sh` | 只读计数，输出 `hits=N` |
+| `preview.sql` / `preview.sh` | 只读预览前 20 行（给审批人看） |
 | `backup.sql` / `backup.sh` | 导出命中行整行数据；空备份即失败 |
 | `verify.sql` / `verify.sh` | 变更后回读计数，不等于期望即失败 |
 | `rollback.md` | 回滚说明（人工执行） |
@@ -255,9 +296,11 @@ def render(spec: DbAdapterSpec) -> Dict[str, str]:
     files = {
         "README.md": _readme(spec),
         "precheck.sql": _count_sql(spec),
+        "preview.sql": _preview_sql(spec),
         "backup.sql": _select_sql(spec),
         "verify.sql": after_sql,
         "precheck.sh": _precheck_sh(spec),
+        "preview.sh": _preview_sh(spec),
         "backup.sh": _backup_sh(spec),
         "verify.sh": _verify_sh(spec),
         "rollback.md": _rollback_md(spec),
