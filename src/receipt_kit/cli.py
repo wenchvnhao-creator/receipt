@@ -796,7 +796,7 @@ def cmd_demo(args) -> int:
         ticket_id,
         "data-change",
         "wechat",
-        "老师好，考生 A 的演奏视频上传后画面顺序错了，麻烦帮忙换一下（准考证 KS-0001）",
+        "您好，记录 A 的附件上传后条目顺序错了，麻烦调整一下（记录号 REC-0001）",
         at=stamp(0),
         by="ops01",
     )
@@ -815,7 +815,7 @@ def cmd_demo(args) -> int:
         cfg,
         reload(),
         "precheck",
-        evidence={"read_scope": "select id,url,seq from video where ticket='KS-0001'", "expected_hits": 2},
+        evidence={"read_scope": "select id,url,seq from record where ticket='REC-0001'", "expected_hits": 2},
         at=stamp(2),
         by="ops01",
     )
@@ -824,7 +824,7 @@ def cmd_demo(args) -> int:
 
     backup_file = os.path.join(demo_dir, "backups", "before-change.json")
     with open(backup_file, "w", encoding="utf-8") as handle:
-        json.dump({"synthetic": True, "video": [{"id": 1, "seq": 1}, {"id": 2, "seq": 2}]}, handle, ensure_ascii=False)
+        json.dump({"synthetic": True, "record": [{"id": 1, "seq": 1}, {"id": 2, "seq": 2}]}, handle, ensure_ascii=False)
     event = schema.advance(
         cfg, reload(), "backup", evidence={"backup_path": backup_file}, at=stamp(3), by="ops01"
     )
@@ -839,7 +839,7 @@ def cmd_demo(args) -> int:
             cfg,
             reload(),
             "ready",
-            evidence={"change_plan": "交换两条视频的 seq", "rollback_plan": "改回原 seq"},
+            evidence={"change_plan": "交换两条记录的 seq", "rollback_plan": "改回原 seq"},
             at=stamp(4),
         ),
     )
@@ -849,7 +849,7 @@ def cmd_demo(args) -> int:
         reload(),
         "ready",
         evidence={
-            "change_plan": "交换两条视频的 seq",
+            "change_plan": "交换两条记录的 seq",
             "rollback_plan": "改回原 seq 并用备份覆盖",
             "scope": "record-only",
             "gates": ["data-write"],
@@ -885,7 +885,7 @@ def cmd_demo(args) -> int:
         ),
     )
     with open(backup_file, "w", encoding="utf-8") as handle:
-        json.dump({"synthetic": True, "video": [{"id": 1, "seq": 1}, {"id": 2, "seq": 2}]}, handle, ensure_ascii=False)
+        json.dump({"synthetic": True, "record": [{"id": 1, "seq": 1}, {"id": 2, "seq": 2}]}, handle, ensure_ascii=False)
 
     event = schema.advance(
         cfg,
@@ -902,7 +902,7 @@ def cmd_demo(args) -> int:
         cfg,
         reload(),
         "verified",
-        evidence={"verify_result": "回读 2 行，seq 已交换，与原视频顺序一致"},
+        evidence={"verify_result": "回读 2 行，seq 已交换，与原始顺序一致"},
         at=stamp(12),
         by="ops01",
     )
@@ -910,7 +910,7 @@ def cmd_demo(args) -> int:
     ok("[9/10] 已验证：回读比对结论已记录")
 
     event = schema.advance(
-        cfg, reload(), "ledgered", evidence={"ledger_ref": "月报/2026-12/视频考级台账#L12"}, at=stamp(13), by="ops01"
+        cfg, reload(), "ledgered", evidence={"ledger_ref": "月报/2026-12/变更台账#L12"}, at=stamp(13), by="ops01"
     )
     store.append(event, at=stamp(13))
     ok("[10/10] 已入账：台账引用非空")

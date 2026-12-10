@@ -14,18 +14,18 @@ def advance_to(events, cfg, upto, probe=support.always_exists):
     order = ["precheck", "backup", "ready", "executed", "verified", "ledgered", "closed"]
     steps = {
         "precheck": {
-            "read_scope": "select id, seq from video where ticket='KS-0001'",
+            "read_scope": "select id, seq from record where ticket='REC-0001'",
             "expected_hits": 0,
         },
         "backup": {"backup_path": "/tmp/synthetic-before-change.json"},
         "ready": {
-            "change_plan": "交换两条视频的 seq",
+            "change_plan": "交换两条记录的 seq",
             "rollback_plan": "改回原 seq 并用备份覆盖",
             "scope": "record-only",
         },
         "executed": {"executor": "ops", "executed_at": "2026-12-09T10:10:00+08:00"},
         "verified": {"verify_result": "回读 2 行，seq 已交换"},
-        "ledgered": {"ledger_ref": "月报/2026-12/video#L12"},
+        "ledgered": {"ledger_ref": "月报/2026-12/变更台账#L12"},
         "closed": {"result": "resolved"},
     }
     for target in order[: order.index(upto) + 1]:
@@ -56,7 +56,7 @@ class OpenTicketTests(unittest.TestCase):
         event = support.opened(self.cfg)
         self.assertEqual(event["type"], "opened")
         self.assertEqual(event["data"]["kind"], "data-change")
-        self.assertIn("考生 A", event["data"]["original_text"])
+        self.assertIn("记录 A", event["data"]["original_text"])
 
 
 class StateMachineTests(unittest.TestCase):

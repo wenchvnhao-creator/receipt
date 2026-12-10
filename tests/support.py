@@ -18,8 +18,8 @@ DEFAULT_CONFIG = os.path.join(ROOT, "config", "default.zh-CN.json")
 CLEANING_CONFIG = os.path.join(ROOT, "config", "sample.cleaning.json")
 
 FIXED_AT = "2026-12-09T10:00:00+08:00"
-# 合成原话：用"考生 A"+假准考证号，不含姓名/证件号/手机号
-SYNTHETIC_TEXT = "老师好，考生 A 的视频顺序错了，麻烦换一下（准考证 KS-0001）"
+# 合成原话：用"记录 A"+假记录号，不含姓名/证件号/手机号
+SYNTHETIC_TEXT = "您好，记录 A 的条目顺序错了，麻烦换一下（记录号 REC-0001）"
 
 
 def default_cfg():

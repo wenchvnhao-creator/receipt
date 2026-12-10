@@ -7,11 +7,11 @@
 - 新增 `tools/release_check.py`：发布前扫客户标识（词表放仓库外）+ PII（证件号/手机号），FAIL 即阻断；
   合成测试数据用 `tools/pii-allowlist.txt` 豁免并注明来源。
 - 新增 `tests/test_release_check.py` 8 条；测试总数 299。
-- 实测：该自检对本仓库 FAIL 0（WARN 22 处均为「考生/考级」等行业通用词，不阻断）。
+- 实测：该自检对本仓库 FAIL 0（WARN 22 处均为「记录/业务」等行业通用词，不阻断）。
 
 ## v0.3.1（2026-12-09）· 套路 A 合成演练
 
-- 新增 `examples/address-change/`：用 SQLite 两表 + 可逆编码，演练真实运维的证书地址修改。
+- 新增 `examples/address-change/`：用 SQLite 两表 + 可逆编码，演练真实运维的凭证地址修改。
 - 三档范围（主档+快照 / 只改主档 / 不改）、双保险 WHERE、防呆预检、解密回读、备份 CSV 全部落地。
 - 失败演示：重复执行被预检拒绝；只改主档却按两表回读 → 不闭环。
 - 新增 `tests/test_drill.py` 8 条；测试总数 291。
@@ -37,7 +37,7 @@
 - 新增通用口径 `config/generic.zh-CN.json`（不绑行业），run/ledger 默认使用。
 - 示例 `examples/run/`：全合成数据 + 预检/备份/迁移/回读四个脚本。
 - 测试 283 条（新增 16 条 run 测试 + CLI 集成 + 纯度分层：runner 例外、core 禁子进程）。
-- 文档：`docs/run-验收对照.md`，对照 docs/05 六段式骨架与 R6 台账缺口。
+- 文档：`docs/run-验收对照.md`，对照六段式骨架与台账缺口。
 
 ## v0.1.0（2026-12-09）
 

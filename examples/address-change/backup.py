@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""备份：把两表的整行导出成一份 CSV（对应 docs/05「备份整行 CSV 是硬性交付物」）。"""
+"""备份：把两表的整行导出成一份 CSV（对应「备份整行 CSV 是硬性交付物」）。"""
 from __future__ import annotations
 
 import csv

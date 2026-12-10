@@ -1,10 +1,10 @@
-# 套路 A 演练：证书邮寄地址修改（全合成）
+# 套路 A 演练：地址字段修改（全合成）
 
-对应真实现场的 `docs/05 · 套路 A`：
+对应真实运维里的「套路 A」：
 
-| 现场做法 | 本演练 |
+| 常见做法 | 本演练 |
 |---|---|
-| 两处地址：主档 + 报名快照 | `examinee` / `examinee_registration` 两张表 |
+| 两处地址：主档 + 关联快照 | `record` / `record_snapshot` 两张表 |
 | 三档范围，必须显式声明 | `record-and-snapshot` / `record-only` / `no-change` |
 | 双保险 WHERE（主键 + 旧密文） | `WHERE id=? AND address=<旧址密文>` |
 | 解密回读逐字段比对 | `verify.py` 打 ✔/❌，不一致退出 1 |
@@ -26,7 +26,7 @@ DB=/tmp/demo.db
 
 # ① 主档 + 快照（预检期望 2 行）
 python3 cli.py run --store /tmp/r.jsonl --receipt-dir /tmp/rc --log-dir /tmp/logs \
-  --intent "证书邮寄地址修改（套路A·主档+快照）" \
+  --intent "地址字段修改（套路A·主档+快照）" \
   --precheck "python3 examples/address-change/precheck.py $DB record-and-snapshot" --expect-hits 2 \
   --backup "python3 examples/address-change/backup.py $DB /tmp/备份_地址修改.csv" --backup-to /tmp/备份_地址修改.csv \
   --verify "python3 examples/address-change/verify.py $DB record-and-snapshot" \
@@ -48,6 +48,6 @@ python3 cli.py run --store /tmp/r.jsonl --receipt-dir /tmp/rc --log-dir /tmp/log
 
 ## 为什么值得跑一遍
 
-这套演练把 receipt 的四道门槛和 docs/05 的六段式逐条对上：
+这套演练把 receipt 的四道门槛和六段式骨架逐条对上：
 预检（②）→ 备份（①）→ 预演/执行（④）→ 解密回读（⑤）→ 台账行（⑥）；
 范围三档（①③）与批准点也在同一条命令里显式声明。

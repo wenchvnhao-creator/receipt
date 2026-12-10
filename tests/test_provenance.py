@@ -8,7 +8,7 @@ import support
 from receipt_kit.core import provenance as prov
 
 
-def opened(seq, ticket, at="2026-12-09T10:02:00+08:00", text="视频顺序错了", asked="2026-12-09T10:02:00+08:00"):
+def opened(seq, ticket, at="2026-12-09T10:02:00+08:00", text="条目顺序错了", asked="2026-12-09T10:02:00+08:00"):
     return {
         "v": 1,
         "seq": seq,
@@ -25,11 +25,11 @@ def transition(seq, ticket, at, to="precheck"):
 
 class CitationTests(unittest.TestCase):
     def test_opened_citation_carries_original_message(self):
-        event = opened(1, "T-1", text="考生视频顺序错了")
+        event = opened(1, "T-1", text="记录条目顺序错了")
         citation = prov.cite(event)
         self.assertEqual(citation.ticket, "T-1")
         self.assertEqual(citation.original_at, "2026-12-09T10:02:00+08:00")
-        self.assertIn("考生视频顺序错了", citation.excerpt)
+        self.assertIn("记录条目顺序错了", citation.excerpt)
         self.assertIn("建档", citation.describe())
 
     def test_transition_citation_points_back_to_opened(self):

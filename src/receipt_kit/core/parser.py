@@ -143,7 +143,7 @@ def parse_messages(
 
 
 def extract_object(cfg, text: str) -> str:
-    """按配置的正则取对象标识（准考证号/工单号）；取不到就是空，不猜。"""
+    """按配置的正则取对象标识（记录号/工单号）；取不到就是空，不猜。"""
     pattern = cfg.object_pattern
     if pattern is None:
         return ""

@@ -10,7 +10,7 @@ from receipt_kit.core.parser import parse_messages
 from receipt_kit.core.sla import SlaError
 
 CHAT = (
-    "2026-12-09 10:02 老师：视频顺序错了，麻烦改一下（准考证 KS-0001）\n"
+    "2026-12-09 10:02 客户：条目顺序错了，麻烦改一下（记录号 REC-0001）\n"
     "2026-12-09 10:05 运维：收到，马上处理\n"
     "2026-12-09 10:30 运维：已处理完\n"
 )
@@ -103,7 +103,7 @@ class ConversationTests(unittest.TestCase):
     def test_our_message_first_is_not_a_question(self):
         chat = (
             "2026-12-09 09:58 运维：系统巡检完成\n"
-            "2026-12-09 10:02 老师：视频顺序错了，麻烦改一下\n"
+            "2026-12-09 10:02 客户：条目顺序错了，麻烦改一下\n"
             "2026-12-09 10:40 客服：已处理\n"
         )
         metrics = sla.conversation_sla(self.cfg, parse_messages(chat))
@@ -126,7 +126,7 @@ class ConversationTests(unittest.TestCase):
     def test_draft_sla_ignores_replies_before_the_draft(self):
         chat = (
             "2026-12-09 09:00 运维：早上好\n"
-            "2026-12-09 10:00 老师：视频顺序错了，麻烦改一下\n"
+            "2026-12-09 10:00 客户：条目顺序错了，麻烦改一下\n"
             "2026-12-09 10:20 运维：收到\n"
         )
         messages = parse_messages(chat)

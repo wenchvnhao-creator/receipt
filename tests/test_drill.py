@@ -49,7 +49,7 @@ class AddressChangeDrillTests(unittest.TestCase):
 
     def spec(self, scope: str, expect_hits: int, verify_scope: str = "") -> RunSpec:
         return RunSpec(
-            intent=f"证书邮寄地址修改（套路A·{scope}）",
+            intent=f"地址字段修改（套路A·{scope}）",
             command=[*self._script("migrate.py"), self.db, scope, "--execute"],
             precheck=[*self._script("precheck.py"), self.db, scope],
             expect_hits=expect_hits,
@@ -80,21 +80,21 @@ class AddressChangeDrillTests(unittest.TestCase):
         outcome = pipeline.run(self.spec(SCOPE_BOTH, 2), self.cfg, self.store)
         self.assertEqual(outcome.exit_code, EXIT_OK, outcome.message)
         self.assertEqual(outcome.status, "closed")
-        self.assertIn("新区新路", self._address("examinee"))
-        self.assertIn("新区新路", self._address("examinee_registration"))
+        self.assertIn("新区新路", self._address("record"))
+        self.assertIn("新区新路", self._address("record_snapshot"))
         self.assertEqual(self.store.integrity(), [])
 
     def test_scope_main_keeps_snapshot_old(self):
         outcome = pipeline.run(self.spec(SCOPE_MAIN, 1), self.cfg, self.store)
         self.assertEqual(outcome.exit_code, EXIT_OK, outcome.message)
-        self.assertIn("新区新路", self._address("examinee"))
-        self.assertIn("旧区旧路", self._address("examinee_registration"))
+        self.assertIn("新区新路", self._address("record"))
+        self.assertIn("旧区旧路", self._address("record_snapshot"))
 
     def test_scope_none_changes_nothing(self):
         outcome = pipeline.run(self.spec(SCOPE_NONE, 0), self.cfg, self.store)
         self.assertEqual(outcome.exit_code, EXIT_OK, outcome.message)
-        self.assertIn("旧区旧路", self._address("examinee"))
-        self.assertIn("旧区旧路", self._address("examinee_registration"))
+        self.assertIn("旧区旧路", self._address("record"))
+        self.assertIn("旧区旧路", self._address("record_snapshot"))
 
     # ── 拒绝与失败 ──────────────────────────────────────────
     def test_second_run_is_refused_by_precheck(self):
@@ -118,7 +118,7 @@ class AddressChangeDrillTests(unittest.TestCase):
         self.assertEqual(outcome.exit_code, EXIT_COMMAND)
         self.assertEqual(outcome.status, "executed")
         self.assertIn("回读未通过", outcome.conclusion)
-        self.assertIn("旧区旧路", self._address("examinee_registration"))
+        self.assertIn("旧区旧路", self._address("record_snapshot"))
 
     # ── 证据产物 ────────────────────────────────────────────
     def test_backup_csv_contains_both_tables(self):
@@ -126,7 +126,7 @@ class AddressChangeDrillTests(unittest.TestCase):
         self.assertEqual(outcome.exit_code, EXIT_OK, outcome.message)
         with open(self.backup, newline="", encoding="utf-8-sig") as handle:
             rows = list(csv.DictReader(handle))
-        self.assertEqual({row["table"] for row in rows}, {"examinee", "examinee_registration"})
+        self.assertEqual({row["table"] for row in rows}, {"record", "record_snapshot"})
         self.assertEqual(len(outcome.backup_sha256), 64)
 
     def test_receipt_mentions_scope_and_ledger_row(self):

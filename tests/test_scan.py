@@ -34,7 +34,7 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(scan.scan_text("证件 110101********1237"), [])
 
     def test_invalid_checksum_passes(self):
-        self.assertEqual(scan.scan_text("准考证号 110101199001011234"), [])
+        self.assertEqual(scan.scan_text("记录号 110101199001011234"), [])
 
     def test_phone_fails(self):
         findings = scan.scan_text(f"电话 {PHONE}")
@@ -69,7 +69,7 @@ class RuleTests(unittest.TestCase):
         self.assertIn("placeholder_residue", [finding.rule for finding in findings])
 
     def test_real_name_fails_only_when_listed(self):
-        text = "考生示例甲的成绩已更正"
+        text = "记录示例甲的成绩已更正"
         self.assertEqual(scan.scan_text(text), [])
         findings = scan.scan_text(text, names=["示例甲"])
         self.assertTrue(scan.has_failure(findings))

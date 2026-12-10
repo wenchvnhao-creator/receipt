@@ -52,7 +52,7 @@ class CliTests(unittest.TestCase):
         created = run("new", "--store", self.store, "--config", CONFIG,
                       "--at", "2026-12-09T10:00:00+08:00",
                       "--kind", "data-change", "--source", "wechat",
-                      "--text", "考生 A 的视频顺序错了（合成样本）")
+                      "--text", "记录 A 的条目顺序错了（合成样本）")
         self.assertEqual(created.returncode, 0, created.stderr)
 
         refused = run("advance", "--store", self.store, "--config", CONFIG,
@@ -119,8 +119,8 @@ class CliTests(unittest.TestCase):
         names = os.path.join(self.tmp.name, "names.txt")
         with open(raw, "w", encoding="utf-8") as handle:
             handle.write(
-                "2026-12-09 老师：考生示例甲的身份证 110101199001011237，电话 13800138000。\n"
-                "本月共处理 6262 条工单，考生编排协调 3 次。\n"
+                "2026-12-09 客户：记录示例甲的身份证 110101199001011237，电话 13800138000。\n"
+                "本月共处理 6262 条工单，记录整理协调 3 次。\n"
             )
         with open(names, "w", encoding="utf-8") as handle:
             handle.write("示例甲\n")
@@ -134,7 +134,7 @@ class CliTests(unittest.TestCase):
         self.assertNotIn("示例甲", product)
         self.assertNotIn("110101199001011237", product)
         self.assertNotIn("13800138000", product)
-        self.assertIn("考生编排协调 3 次", product)
+        self.assertIn("记录整理协调 3 次", product)
 
         verified = run("verify", "--raw", raw, "--product", safe, "--names", names)
         self.assertEqual(verified.returncode, 0, verified.stderr)
@@ -184,9 +184,9 @@ class CliTests(unittest.TestCase):
     def test_draft_json(self):
         chat = self._write(
             "chat.md",
-            "2026-12-09 10:02 老师：视频顺序错了，麻烦改一下（准考证 KS-0001）\n"
+            "2026-12-09 10:02 客户：条目顺序错了，麻烦改一下（记录号 REC-0001）\n"
             "2026-12-09 10:05 运维：收到，马上处理\n"
-            "2026-12-09 10:06 老师：谢谢\n",
+            "2026-12-09 10:06 客户：谢谢\n",
         )
         result = run("draft", "--in", chat, "--json")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -194,12 +194,12 @@ class CliTests(unittest.TestCase):
         self.assertEqual(payload["messages"], 3)
         self.assertEqual(len(payload["drafts"]), 1)
         self.assertEqual(payload["drafts"][0]["kind"], "data-change")
-        self.assertEqual(payload["drafts"][0]["object_id"], "KS-0001")
+        self.assertEqual(payload["drafts"][0]["object_id"], "REC-0001")
         self.assertEqual(payload["drafts"][0]["sla"]["reply_minutes"], 3)
         self.assertEqual(len(payload["skipped"]), 2)
 
     def test_draft_month_day_requires_year(self):
-        chat = self._write("chat.md", "12-09 10:02 老师：视频顺序错了，麻烦改一下\n")
+        chat = self._write("chat.md", "12-09 10:02 客户：条目顺序错了，麻烦改一下\n")
         refused = run("draft", "--in", chat)
         self.assertEqual(refused.returncode, 2)
         self.assertIn("年份", refused.stderr)
@@ -211,7 +211,7 @@ class CliTests(unittest.TestCase):
     def test_ingest_then_sla(self):
         chat = self._write(
             "chat.md",
-            "[2026-12-09 10:02:11] 老师：考生 A 的视频顺序错了，麻烦改一下（准考证 KS-0001）\n"
+            "[2026-12-09 10:02:11] 客户：记录 A 的条目顺序错了，麻烦改一下（记录号 REC-0001）\n"
             "2026-12-09 10:05 运维：收到，马上处理\n",
         )
         ingested = run("ingest", "--in", chat, "--source", "wechat", "--store", self.store)
@@ -231,7 +231,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(run("integrity", "--store", self.store).returncode, 0)
 
     def test_ingest_duplicate_is_skipped(self):
-        chat = self._write("chat.md", "2026-12-09 10:02 老师：视频顺序错了，麻烦改一下\n")
+        chat = self._write("chat.md", "2026-12-09 10:02 客户：条目顺序错了，麻烦改一下\n")
         first = run("ingest", "--in", chat, "--source", "wechat", "--store", self.store)
         self.assertEqual(first.returncode, 0, first.stderr)
         second = run("ingest", "--in", chat, "--source", "wechat", "--store", self.store)
@@ -243,18 +243,18 @@ class CliTests(unittest.TestCase):
         """N16：批量里既有成功也有未建档的，必须逐条列原因。"""
         chat = self._write(
             "chat.md",
-            "2026-12-09 10:02 老师：视频顺序错了，麻烦改一下（准考证 KS-0001）\n"
-            "2026-12-09 10:03 老师：谢谢\n",
+            "2026-12-09 10:02 客户：条目顺序错了，麻烦改一下（记录号 REC-0001）\n"
+            "2026-12-09 10:03 客户：谢谢\n",
         )
         result = run("ingest", "--in", chat, "--source", "wechat", "--store", self.store)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("成功 1 条", result.stdout)
         self.assertIn("跳过 1 条消息", result.stdout)
-        self.assertIn("· 未建档（第 2 行 老师）", result.stdout)
+        self.assertIn("· 未建档（第 2 行 客户）", result.stdout)
         self.assertIn("不猜", result.stdout)
 
     def test_ingest_unknown_source_is_refused(self):
-        chat = self._write("chat.md", "2026-12-09 10:02 老师：视频顺序错了，麻烦改一下\n")
+        chat = self._write("chat.md", "2026-12-09 10:02 客户：条目顺序错了，麻烦改一下\n")
         result = run("ingest", "--in", chat, "--source", "pigeon", "--store", self.store)
         self.assertEqual(result.returncode, 1)
         self.assertIn("未知来源渠道", result.stderr)
@@ -269,7 +269,7 @@ class CliTests(unittest.TestCase):
     def _ingest_sample(self):
         chat = self._write(
             "chat.md",
-            "[2026-12-09 10:02:11] 老师：考生 A 的视频顺序错了，麻烦改一下（准考证 KS-0001）\n"
+            "[2026-12-09 10:02:11] 客户：记录 A 的条目顺序错了，麻烦改一下（记录号 REC-0001）\n"
             "2026-12-09 10:05 运维：收到，马上处理\n",
         )
         result = run("ingest", "--in", chat, "--source", "wechat", "--store", self.store)
@@ -345,7 +345,7 @@ class CliTests(unittest.TestCase):
         csv_path = self._write(
             "chat.csv",
             "时间,说话人,内容\n"
-            '2026-12-09 10:02,老师,"视频顺序错了，麻烦改一下（准考证 KS-0001）"\n'
+            '2026-12-09 10:02,客户,"条目顺序错了，麻烦改一下（记录号 REC-0001）"\n'
             "2026-12-09 10:05,运维,收到\n",
         )
         unified = os.path.join(self.tmp.name, "chat.md")
@@ -356,10 +356,10 @@ class CliTests(unittest.TestCase):
         drafted = run("draft", "--in", unified, "--json")
         payload = json.loads(drafted.stdout)
         self.assertEqual(len(payload["drafts"]), 1)
-        self.assertEqual(payload["drafts"][0]["object_id"], "KS-0001")
+        self.assertEqual(payload["drafts"][0]["object_id"], "REC-0001")
 
     def test_convert_month_day_without_year_is_refused(self):
-        csv_path = self._write("chat.csv", "time,speaker,text\n12-09 10:02,老师,视频顺序错了\n")
+        csv_path = self._write("chat.csv", "time,speaker,text\n12-09 10:02,客户,条目顺序错了\n")
         result = run("convert", "--in", csv_path, "--from", "csv",
                      "--out", os.path.join(self.tmp.name, "out.md"))
         self.assertEqual(result.returncode, 2)

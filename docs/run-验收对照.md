@@ -1,13 +1,13 @@
 # run 验收对照（危险操作回执 · 原型）
 
-对照 `docs/05` 的**六段式写库骨架**与 `docs/06` 的 R6（台账长期为空），验证：
+对照**六段式写库骨架**与「台账长期为空」这一常见缺口，验证：
 **把「一个人扛全部」岗位的变更纪律，做成一条可执行、会留证的命令。**
 
 ## 一、命令设计
 
 ```bash
 receipt run \
-  --intent "规范化学员名称字段" \
+  --intent "规范化用户名称字段" \
   --precheck "psql -c 'select count(*) from t where name like ''% %'''"   --expect-hits 1 \
   --backup   "./dump.sh /backup/before.csv"     --backup-to /backup/before.csv \
   --verify   "./check.sh" \
@@ -21,9 +21,9 @@ receipt run \
 - **批准点**：`--gate write` 时需要 `--approved-by <人>`，否则停在待执行。
 - **不经 shell**：命令按参数直接执行；管道/通配符/重定向不生效（要 shell 语义请显式 `bash -c`，并在回执里可见）。
 
-## 二、对照 docs/05 六段式骨架
+## 二、对照六段式骨架
 
-| docs/05 骨架 | run 的落地 | 验证 |
+| 六段式骨架 | run 的落地 | 验证 |
 |---|---|---|
 | ① 备份整行 CSV（硬性交付物） | `--backup` + `--backup-to`；文件不存在/为空即拒绝 | `test_backup_file_missing_is_refused` |
 | ② 硬编码旧值防呆预检，命中 0 行即中止 | `--precheck`，非 0 退出即中止，未执行任何变更 | `test_precheck_failure_stops_before_backup` |

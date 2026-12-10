@@ -15,7 +15,7 @@ from receipt_kit.report import docx, render
 PHONE = "13800138000"
 
 
-def events(text="考生 A 视频顺序错了，电话 " + PHONE):
+def events(text="记录 A 条目顺序错了，电话 " + PHONE):
     return [
         {
             "v": 1,

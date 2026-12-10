@@ -19,7 +19,7 @@ class RescanTests(unittest.TestCase):
         )
 
     def test_clean_product_has_no_hits(self):
-        product = "# 报告\n\n本期共处理 6262 条工单，考生编排协调 3 次。"
+        product = "# 报告\n\n本期共处理 6262 条工单，记录整理协调 3 次。"
         self.assertEqual(verify.rescan(product, self.sensitive), [])
 
     def test_masked_product_is_clean(self):
@@ -47,7 +47,7 @@ class RescanTests(unittest.TestCase):
         self.assertEqual(len(hits), 1)
 
     def test_name_leak_is_reported_with_masked_preview(self):
-        product = "考生示例甲的成绩已更正"
+        product = "记录示例甲的成绩已更正"
         hits = verify.rescan(product, self.sensitive)
         self.assertEqual(len(hits), 1)
         self.assertEqual(hits[0].kind, "name")

@@ -9,7 +9,7 @@ from receipt_kit.core import redact
 from receipt_kit.core.redact import RedactError
 
 VALID_ID = "110101199001011237"
-INVALID_ID = "110101199001011234"  # 校验位不对：18 位但应是准考证号一类
+INVALID_ID = "110101199001011234"  # 校验位不对：18 位但应是记录号一类
 PHONE = "13800138000"
 GIT_HASH = "da39a3ee5e6b4b0d3255bfef95601890afd80709"
 
@@ -20,8 +20,8 @@ class IdCardTests(unittest.TestCase):
         self.assertFalse(redact.is_valid_id_card(INVALID_ID))
 
     def test_invalid_checksum_is_not_treated_as_id(self):
-        result = redact.redact_text(f"准考证号 {INVALID_ID}")
-        self.assertEqual(result.text, f"准考证号 {INVALID_ID}")
+        result = redact.redact_text(f"记录号 {INVALID_ID}")
+        self.assertEqual(result.text, f"记录号 {INVALID_ID}")
         self.assertEqual(result.summary(), {})
 
     def test_id_mask_keeps_front_and_back(self):
@@ -56,8 +56,8 @@ class PhoneTests(unittest.TestCase):
 
 class NameTests(unittest.TestCase):
     def test_exact_name_is_replaced_with_label(self):
-        result = redact.redact_text("考生示例甲反馈问题", names=["示例甲"])
-        self.assertEqual(result.text, "考生对象A反馈问题")
+        result = redact.redact_text("记录示例甲反馈问题", names=["示例甲"])
+        self.assertEqual(result.text, "记录对象A反馈问题")
         self.assertEqual(result.mapping, {"示例甲": "对象A"})
 
     def test_labels_are_sequential(self):
@@ -65,15 +65,15 @@ class NameTests(unittest.TestCase):
         self.assertEqual(result.text, "对象A与对象B")
 
     def test_phrase_is_not_destroyed(self):
-        """既有事故：宽泛正则把"考生编排协调"删成"考生排协调"。"""
-        text = "本次考生编排协调 3 次，考生示例甲参与 1 次"
+        """既有事故：宽泛正则把"记录整理协调"删成"记录排协调"。"""
+        text = "本次记录整理协调 3 次，记录示例甲参与 1 次"
         result = redact.redact_text(text, names=["示例甲"])
-        self.assertIn("考生编排协调 3 次", result.text)
-        self.assertIn("考生对象A", result.text)
+        self.assertIn("记录整理协调 3 次", result.text)
+        self.assertIn("记录对象A", result.text)
 
     def test_single_char_name_is_refused(self):
         with self.assertRaises(RedactError) as ctx:
-            redact.redact_text("张老师", names=["张"])
+            redact.redact_text("张客户", names=["张"])
         self.assertIn("只有 1 个字", str(ctx.exception))
 
     def test_name_not_present_is_not_counted(self):
@@ -93,8 +93,8 @@ class StrategyTests(unittest.TestCase):
         self.assertEqual(result.text, "电话 。")
 
     def test_name_remove_strategy(self):
-        result = redact.redact_text("考生示例甲", names=["示例甲"], strategies={"name": "remove"})
-        self.assertEqual(result.text, "考生")
+        result = redact.redact_text("记录示例甲", names=["示例甲"], strategies={"name": "remove"})
+        self.assertEqual(result.text, "记录")
 
     def test_label_strategy_is_invalid_for_id_card(self):
         with self.assertRaises(RedactError) as ctx:
