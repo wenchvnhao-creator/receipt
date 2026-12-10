@@ -30,6 +30,7 @@ class RunSpec:
     scope: str
     kind: str = "change"
     source: str = "cli"
+    ticket_ref: str = ""
     precheck: Optional[Sequence[str]] = None
     expect_hits: Optional[int] = None
     backup_command: Optional[Sequence[str]] = None

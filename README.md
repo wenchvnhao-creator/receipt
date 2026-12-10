@@ -77,7 +77,18 @@ python3 cli.py run \
 ```
 
 Add `--gate write --approved-by <name>` when the change needs approval; otherwise it stops at "ready" and
-nothing is executed.
+nothing is executed. Link the run to an external ticket with `--ticket-id JIRA-123`: the reference is written into
+the fact source, the receipt and the ledger.
+
+## Search the evidence
+
+```bash
+receipt search --term users --since 2026-12-01T00:00:00+08:00 --by ops
+receipt search --ticket JIRA-123 --json
+```
+
+Searches the append-only JSONL directly (no index): free-text keyword, executor, ticket reference, event type and
+time window. It answers "who touched this table last month" without grepping Markdown files.
 
 ## What you get
 
@@ -296,7 +307,8 @@ This is a small, local, single-user tool. Before adopting it, know what it does 
 - **Single file, single user.** One append-only JSONL, no team view, no central retention policy, no index yet.
 - **Adapters are templates.** `receipt adapter` generates PostgreSQL/MySQL/SQLite scripts, but you still review them;
   the repo ships no live database connection of its own.
-- **No two-way ticket integration yet.** Attach the receipt to a ticket by hand.
+- **One-way ticket link only.** `--ticket-id` records the reference in the fact source and the receipt; ticket
+  status is not synced back yet.
 
 ## Exit codes
 
@@ -323,7 +335,7 @@ src/receipt_kit/          the only top-level package installed (no `core` / `rep
 cli.py                    zero-install entry point (3-line shim; `python3 cli.py ...` still works)
 config/                   presets: default.zh-CN.json, sample.cleaning.json, generic.zh-CN.json
 tools/                    release check (private terms + PII), synthetic benchmark (eval.py), MANIFEST generator
-tests/                    338 tests, focused on "refuse when you must" and "catch when you must"
+tests/                    348 tests, focused on "refuse when you must" and "catch when you must"
 examples/                 synthetic demos (state machine, chat logs, risky operation, address-change drill)
 quickstart.sh             one command end-to-end, offline, no dependencies
 ```

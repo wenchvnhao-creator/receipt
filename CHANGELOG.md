@@ -1,5 +1,12 @@
 # 变更记录
 
+## v0.8.1（2026-12-10）· 工单桥 + 事实源检索
+
+- `receipt run --ticket-id JIRA-123`：外部工单号写进 opened 事件、回执（「外部工单」行）与台账问题列。
+- 新增 `receipt search`：对只追加 JSONL 做检索，支持关键词 / 执行人 / 工单 / 事件类型 / 时间窗口 / `--limit` / `--json`。
+- 新增 `report/search.py`（不建索引，直接过滤事件）；7 条检索单测 + 2 条端到端测试。
+- 测试 338 → 348；版本 0.8.1。
+
 ## v0.8.0（2026-12-10）· 数据库适配器：一条 WHERE 生成四件套
 
 - 新增 `receipt adapter postgres|mysql|sqlite --table ... --where ...`：生成

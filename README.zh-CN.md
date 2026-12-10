@@ -73,6 +73,17 @@ python3 cli.py run \
 ```
 
 需要批准时加 `--gate write --approved-by <姓名>`；否则停在「待执行」，什么都不执行。
+加 `--ticket-id JIRA-123` 可关联外部工单：工单号会写进事实源、回执与台账。
+
+## 检索证据
+
+```bash
+receipt search --term users --since 2026-12-01T00:00:00+08:00 --by ops
+receipt search --ticket JIRA-123 --json
+```
+
+直接检索只追加的 JSONL（无索引）：关键词、执行人、工单号、事件类型、时间窗口。
+不用再 grep 一堆 Markdown 就能回答「上个月谁动过这张表」。
 
 ## 你会拿到什么
 
@@ -390,7 +401,7 @@ python3 cli.py --config config/sample.cleaning.json config   # 家政保洁派�
 - **单文件、单用户。** 一份只追加 JSONL，没有团队视图、集中保留策略，目前也没有检索命令。
 - **适配器是模板。** `receipt adapter` 会为 PostgreSQL/MySQL/SQLite 生成脚本，但仍需你自己核对；
   仓库本身不连任何数据库。
-- **还没有和工单系统双向集成。** 回执目前靠人工贴进工单。
+- **只有单向工单关联。** `--ticket-id` 会把工单号写进事实源与回执；状态还不会回流工单系统。
 
 ## 退出码
 
@@ -417,7 +428,7 @@ src/receipt_kit/          安装后唯一的顶级包（不再污染 core / repo
 cli.py                    零安装入口（3 行 shim，保留 `python3 cli.py ...` 用法）
 config/                   口径配置：default.zh-CN.json、sample.cleaning.json、generic.zh-CN.json
 tools/                    发布前自检（客户标识 + PII）、合成语料评测（eval.py）、MANIFEST 生成
-tests/                    338 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出"
+tests/                    348 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出"
 examples/                 合成示例（状态机、聊天记录、危险操作、地址修改演练）
 quickstart.sh             一条命令跑通全链（无网络、无依赖）
 ```

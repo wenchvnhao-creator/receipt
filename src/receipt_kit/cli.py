@@ -47,6 +47,7 @@ from receipt_kit.report import docx as docx_mod
 from receipt_kit.report import ledger as ledger_mod
 from receipt_kit.report import render as render_mod
 from receipt_kit.report import scan as scan_mod
+from receipt_kit.report import search as search_mod
 from receipt_kit.runner import pipeline as run_pipeline
 from receipt_kit.runner.exec import RunnerError
 from receipt_kit.runner.types import RunSpec
@@ -380,6 +381,30 @@ def _split_command(value):
     return shlex.split(value) if value else None
 
 
+def cmd_search(args) -> int:
+    store = open_store(args)
+    events = store.read_events()
+    hits = search_mod.search(
+        events,
+        term=args.term or "",
+        by=args.by or "",
+        ticket=args.ticket or "",
+        kind=args.kind or "",
+        since=args.since or "",
+        until=args.until or "",
+        limit=args.limit or 0,
+    )
+    if args.json:
+        print(json.dumps([hit.as_dict() for hit in hits], ensure_ascii=False, indent=2))
+    elif not hits:
+        print("没有匹配的事件")
+    else:
+        print(search_mod.render_table(hits))
+    print()
+    print(f"共 {len(hits)} 条" + ("（已按 --limit 截断）" if args.limit and len(hits) == args.limit else ""))
+    return 0
+
+
 def cmd_adapter(args) -> int:
     spec = db_adapter.DbAdapterSpec(
         dialect=args.dialect,
@@ -430,6 +455,7 @@ def cmd_run(args) -> int:
         rollback=args.rollback,
         scope=args.scope,
         kind=args.kind or "change",
+        ticket_ref=args.ticket_id or "",
         precheck=_split_command(args.precheck),
         expect_hits=args.expect_hits,
         backup_command=_split_command(args.backup),
@@ -1062,6 +1088,17 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("--id", required=True, help="工单号")
     sub.set_defaults(func=cmd_sla)
 
+    sub = subparsers.add_parser("search", parents=[common], help="检索事实源（关键词/执行人/工单/类型/时间）")
+    sub.add_argument("--term", "-t", help="关键词（对事件内容做子串匹配）")
+    sub.add_argument("--by", help="按执行人过滤")
+    sub.add_argument("--ticket", help="按工单号过滤")
+    sub.add_argument("--kind", help="按事件类型过滤（opened/transitioned/note/approved）")
+    sub.add_argument("--since", help="起始时间（ISO 8601，如 2026-12-01T00:00:00+08:00）")
+    sub.add_argument("--until", help="结束时间（ISO 8601）")
+    sub.add_argument("--limit", type=int, default=0, help="只显示最近 N 条（0=全部）")
+    sub.add_argument("--json", action="store_true", help="输出 JSON")
+    sub.set_defaults(func=cmd_search)
+
     sub = subparsers.add_parser(
         "adapter", parents=[common], help="生成数据库适配脚本（postgres/mysql/sqlite 的预检/备份/回读/回滚）"
     )
@@ -1076,6 +1113,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub = subparsers.add_parser("run", parents=[common], help="危险操作回执：预检→备份→执行→回读（默认干跑）")
     sub.add_argument("--intent", required=True, help="这次变更要做什么（写进回执与台账）")
+    sub.add_argument("--ticket-id", dest="ticket_id", help="外部工单号（如 JIRA-123），写进回执与台账")
     sub.add_argument("--precheck", help="只读预检命令（字符串，空格切分，不经 shell）")
     sub.add_argument(
         "--expect-hits",

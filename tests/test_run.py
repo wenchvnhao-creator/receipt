@@ -104,6 +104,18 @@ class RunTests(unittest.TestCase):
         self.assertIn("命令行", text)
         self.assertIn("台账行", text)
 
+    def test_ticket_ref_is_recorded_and_searchable(self):
+        outcome = pipeline.run(self.spec(ticket_ref="JIRA-42"), self.cfg, self.store)
+        self.assertEqual(outcome.exit_code, EXIT_OK, outcome.message)
+        self.assertIn("JIRA-42", self.receipt_text(outcome))
+        events = self.store.read_events()
+        opened = next(event for event in events if event.get("type") == "opened")
+        self.assertEqual(opened["data"]["ticket_ref"], "JIRA-42")
+        from receipt_kit.report import search as search_mod
+
+        hits = search_mod.search(events, term="JIRA-42")
+        self.assertTrue(hits, "外部工单号应能被检索到")
+
     def test_events_are_append_only_and_intact(self):
         pipeline.run(self.spec(), self.cfg, self.store)
         events = self.store.read_events()

@@ -105,7 +105,8 @@ def build_rows(cfg: Config, events: Sequence[Dict[str, Any]]) -> List[LedgerRow]
         data = opened.get("data") or {}
         facts = _ticket_facts(ticket_events)
         scope_label = cfg.scope_label(facts["scope"]) if facts["scope"] else "未声明"
-        problem = _shorten(str(data.get("original_text") or "").splitlines()[0], 28)
+        ref = str(data.get("ticket_ref") or "")
+        problem = _shorten((f"[{ref}] " if ref else "") + str(data.get("original_text") or "").splitlines()[0], 28)
         handling = "；".join(
             [
                 f"范围：{scope_label}",

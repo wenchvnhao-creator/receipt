@@ -56,6 +56,8 @@ def render_receipt(
     lines.append("| 项 | 值 |")
     lines.append("|---|---|")
     lines.append(f"| 工单 | {outcome.ticket_id} |")
+    if spec.ticket_ref:
+        lines.append(f"| 外部工单 | {spec.ticket_ref} |")
     lines.append(f"| 结论 | **{outcome.conclusion}** |")
     lines.append(f"| 说明 | {outcome.message} |")
     lines.append(f"| 开始 | {outcome.started_at} |")

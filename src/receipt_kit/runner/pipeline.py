@@ -125,6 +125,7 @@ def run(
             _intent_text(spec),
             at=started,
             by=spec.by,
+            extra={"ticket_ref": spec.ticket_ref} if spec.ticket_ref else None,
         ),
         at=started,
     )

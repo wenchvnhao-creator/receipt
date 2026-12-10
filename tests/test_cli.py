@@ -433,6 +433,34 @@ class CliTests(unittest.TestCase):
         self.assertIn("命令行", text)
         self.assertIn("已完成", text)
 
+    def test_run_records_external_ticket_and_search_finds_it(self):
+        data, backup = self._prepare_run_data()
+        args = self._run_args(data, backup, extra=("--ticket-id", "JIRA-9", "--execute", "--by", "ops"))
+        result = run(*args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipts_dir = os.path.join(self.tmp.name, "receipts")
+        receipt_files = [os.path.join(receipts_dir, name) for name in os.listdir(receipts_dir) if name.endswith(".md")]
+        self.assertTrue(receipt_files)
+        with open(receipt_files[0], encoding="utf-8") as handle:
+            self.assertIn("JIRA-9", handle.read())
+
+        found = run("search", "--store", os.path.join(self.tmp.name, "receipts.jsonl"),
+                    "--term", "JIRA-9", "--json")
+        self.assertEqual(found.returncode, 0, found.stderr)
+        self.assertIn("JIRA-9", found.stdout)
+
+    def test_search_shows_kinds_and_labels(self):
+        run("new", "--store", self.store, "--config", CONFIG,
+            "--at", "2026-12-09T10:00:00+08:00",
+            "--kind", "inquiry", "--source", "phone", "--text", "合成样本")
+        table = run("search", "--store", self.store, "--config", CONFIG)
+        self.assertEqual(table.returncode, 0, table.stderr)
+        self.assertIn("建档", table.stdout)
+        self.assertIn("共 1 条", table.stdout)
+        empty = run("search", "--store", self.store, "--config", CONFIG, "--term", "不存在的内容")
+        self.assertEqual(empty.returncode, 0)
+        self.assertIn("没有匹配", empty.stdout)
+
     def test_run_without_command_is_refused(self):
         result = run("run", "--intent", "空命令", "--rollback", "x", "--scope", "record-only")
         self.assertEqual(result.returncode, 1)
