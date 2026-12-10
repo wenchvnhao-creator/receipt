@@ -1090,6 +1090,21 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _repair_argv() -> None:
+    """非 UTF-8 locale 下 sys.argv 里的中文会变成 surrogates，先按 UTF-8 还原。
+
+    Linux + C/POSIX locale（文件系统编码 ASCII）时，Python 用 surrogateescape 解码 argv；
+    这些 surrogate 直接 encode('utf-8') 会崩（事实源哈希/写盘都会触发）。
+    """
+    for index, value in enumerate(sys.argv):
+        if not isinstance(value, str):
+            continue
+        try:
+            sys.argv[index] = value.encode("utf-8", "surrogateescape").decode("utf-8")
+        except UnicodeError:
+            continue
+
+
 def _ensure_utf8_output() -> None:
     """把 stdout/stderr 切到 UTF-8：C locale、管道重定向时不至于中文一打印就崩。"""
     for stream in (sys.stdout, sys.stderr):
@@ -1100,6 +1115,7 @@ def _ensure_utf8_output() -> None:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
+    _repair_argv()
     _ensure_utf8_output()
     parser = build_parser()
     args = parser.parse_args(argv)

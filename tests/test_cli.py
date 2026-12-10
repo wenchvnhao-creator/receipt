@@ -466,6 +466,20 @@ class CliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("已建档", result.stdout)
 
+    def test_repair_argv_restores_utf8_surrogates(self):
+        """Linux 非 UTF-8 locale 下 argv 会带 surrogates，_repair_argv 必须还原。"""
+        from receipt_kit.cli import _repair_argv
+
+        broken = "合成样本".encode("utf-8").decode("ascii", "surrogateescape")
+        self.assertNotEqual(broken, "合成样本")
+        original = sys.argv
+        try:
+            sys.argv = ["receipt", "new", "--text", broken]
+            _repair_argv()
+            self.assertEqual(sys.argv[2], "合成样本")
+        finally:
+            sys.argv = original
+
     def test_version_flag(self):
         result = run("--version")
         self.assertEqual(result.returncode, 0)
