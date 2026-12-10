@@ -6,10 +6,18 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Python 3.8 在 ubuntu-24.04（ubuntu-latest）上不可用：setup-python 找不到该版本，
+    # 会让 3.8 job 直接失败、matrix fail-fast 再把 3.11 取消（表现为整条 run 全红）。
+    # 因此 3.8 固定跑 ubuntu-22.04，3.11 跑 latest；并关掉 fail-fast 以便分别看结果。
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.8", "3.11"]
+        include:
+          - python-version: "3.8"
+            os: ubuntu-22.04
+          - python-version: "3.11"
+            os: ubuntu-latest
     # Ubuntu 运行器可能是 C locale；中文输出必须以 UTF-8 编码，否则 CLI 在打印时就会崩。
     env:
       PYTHONUTF8: "1"
