@@ -342,10 +342,37 @@ def cmd_integrity(args) -> int:
     problems = store.integrity()
     if not problems:
         events = store.read_events()
+        tail = events[-1].get("h", "") if events else ""
         ok(f"事实源健康：{store.path}（{len(events)} 个事件）")
         if getattr(args, "digest", False):
-            tail = events[-1].get("h", "") if events else ""
             print(f"链尾哈希：{tail or '—'}（共 {len(events)} 个事件；可发给第三方留档）")
+        if getattr(args, "anchor", None):
+            record = {"at": now_iso(), "events": len(events), "digest": tail}
+            anchor = os.path.abspath(args.anchor)
+            parent = os.path.dirname(anchor)
+            if parent:
+                os.makedirs(parent, exist_ok=True)
+            with open(anchor, "a", encoding="utf-8") as handle:
+                handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+            ok(f"已追加外部锚点：{anchor}（事件 {len(events)}，链尾 {tail[:12]}…）")
+        if getattr(args, "check_anchor", None):
+            anchor = os.path.abspath(args.check_anchor)
+            try:
+                lines = [line for line in open(anchor, encoding="utf-8").read().splitlines() if line.strip()]
+            except OSError as exc:
+                bad(f"读不到锚点文件：{anchor}（{exc}）")
+                return 2
+            if not lines:
+                bad(f"锚点文件为空：{anchor}")
+                return 2
+            last = json.loads(lines[-1])
+            if last.get("digest") != tail:
+                bad(
+                    "锚点不一致：当前链尾 "
+                    f"{tail[:12]}… ≠ 锚点 {str(last.get('digest'))[:12]}…（事实源可能被重写或回滚过）"
+                )
+                return 1
+            ok(f"锚点一致：{anchor}（事件 {last.get('events')}，锚定时间 {last.get('at')}）")
         return 0
     bad(f"事实源有 {len(problems)} 处问题：")
     for problem in problems:
@@ -1212,6 +1239,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub = subparsers.add_parser("integrity", parents=[common], help="校验事实源完整性")
     sub.add_argument("--digest", action="store_true", help="额外打印链尾哈希（用于外部留档）")
+    sub.add_argument("--anchor", help="把当前链尾哈希追加到一个仓库外文件（外部锚点）")
+    sub.add_argument("--check-anchor", dest="check_anchor", help="比对当前链尾与锚点文件最后一条")
     sub.set_defaults(func=cmd_integrity)
 
     sub = subparsers.add_parser("rollback", parents=[common], help="回滚到某个写前备份")

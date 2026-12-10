@@ -298,6 +298,9 @@ python3 cli.py --config config/sample.cleaning.json config
 - The source of truth is a single append-only JSONL file: no update, no delete. Corrections are appended events.
 - **Write lock**: concurrent appends on the same machine are serialized through a sidecar lock file (POSIX fcntl / Windows msvcrt); default wait is 10s, then it fails rather than interleaving.
 - **Hash chain**: every line carries `prev` and `h`; `integrity` detects changed or deleted lines (any edit or removal breaks the chain).
+- **External anchoring**: `receipt integrity --anchor <file>` appends the current tail digest to a file you keep
+  outside the repo (another host, a ticket, an audit mailbox); `--check-anchor <file>` fails if the source no longer
+  matches the last anchored digest — that is how a deliberate rewrite becomes detectable.
   Honest limit: there is no external anchor — it protects against accidental edits and deletions, **not against a deliberate rewrite** (an adversary can recompute the whole chain).
   For external evidence, hand over the tail digest from `receipt integrity --digest` together with the receipt.
 - Every write is backed up first; after writing, the line count must be `before + 1`, otherwise it fails with the
@@ -317,7 +320,7 @@ This is a small, local, single-user tool. Before adopting it, know what it does 
 - **Approval is a record, not authentication.** `--approved-by` is free text; anyone can type any name. If an auditor
   needs verified approval, the sign-off must come from your identity provider or ticket system.
 - **It is not a sandbox.** It gates execution on evidence; it does not restrict what the command can do.
-- **The hash chain has no external anchor.** It detects accidental edits and deletions, not a deliberate rewrite
+- **The hash chain alone has no external anchor.** It detects accidental edits and deletions, not a deliberate rewrite
   (an adversary can recompute the whole chain). Hand the tail digest to an external log for real tamper evidence.
 - **Commands run without a shell.** Pipes, globs and redirections do not work; use `bash -c` explicitly.
 - **Single file, single user.** One append-only JSONL, no team view, no central retention policy, no index yet.
@@ -351,7 +354,7 @@ src/receipt_kit/          the only top-level package installed (no `core` / `rep
 cli.py                    zero-install entry point (3-line shim; `python3 cli.py ...` still works)
 config/                   presets: default.zh-CN.json, sample.cleaning.json, generic.zh-CN.json
 tools/                    release check (private terms + PII), synthetic benchmark (eval.py), MANIFEST generator
-tests/                    356 tests, focused on "refuse when you must" and "catch when you must"
+tests/                    357 tests, focused on "refuse when you must" and "catch when you must"
 examples/                 synthetic demos (state machine, chat logs, risky operation, address-change drill)
 quickstart.sh             one command end-to-end, offline, no dependencies
 ```

@@ -90,6 +90,27 @@ class CliTests(unittest.TestCase):
         self.assertIn("链尾哈希：", result.stdout)
         self.assertIn("共 1 个事件", result.stdout)
 
+    def test_integrity_external_anchor_detects_rewrite(self):
+        anchor = os.path.join(self.tmp.name, "anchor.jsonl")
+        run("new", "--store", self.store, "--config", CONFIG,
+            "--at", "2026-12-09T10:00:00+08:00",
+            "--kind", "inquiry", "--source", "phone", "--text", "合成样本")
+        first = run("integrity", "--store", self.store, "--config", CONFIG, "--anchor", anchor)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertTrue(os.path.exists(anchor))
+        with open(anchor, encoding="utf-8") as handle:
+            self.assertEqual(len(handle.read().splitlines()), 1)
+
+        same = run("integrity", "--store", self.store, "--config", CONFIG, "--check-anchor", anchor)
+        self.assertEqual(same.returncode, 0, same.stderr)
+
+        run("new", "--store", self.store, "--config", CONFIG,
+            "--at", "2026-12-09T11:00:00+08:00",
+            "--kind", "inquiry", "--source", "phone", "--text", "又来一条")
+        changed = run("integrity", "--store", self.store, "--config", CONFIG, "--check-anchor", anchor)
+        self.assertEqual(changed.returncode, 1)
+        self.assertIn("锚点不一致", changed.stderr)
+
     def test_integrity_on_empty_store(self):
         result = run("integrity", "--store", self.store)
         self.assertEqual(result.returncode, 0, result.stderr)
