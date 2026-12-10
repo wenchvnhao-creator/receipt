@@ -14,7 +14,8 @@ needs approval, a backup, verification and an audit trail.
 `receipt run` wraps the command that changes data. You also give it the evidence: a read-only precheck with an
 expected row count (`hits=N`), a backup, a read-back verification, and a rollback plan. If any piece is missing,
 **the main command is not started**. Every run produces a Markdown receipt with the exact command, exit codes,
-backup sha256, hit count and next steps — ready to attach to a ticket or an incident review.
+backup sha256, hit count and next steps — ready to attach to a ticket or an incident review. The agent-side companion is [guardrail-kit](https://github.com/wenchvnhao-creator/guardrail-kit):
+block dangerous tool calls before an agent runs them.
 
 ![demo](docs/demo.gif)
 

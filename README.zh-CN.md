@@ -13,6 +13,7 @@
 `receipt run` 包装那条真正改数据的命令；你还要给它证据：只读预检（带期望命中数 `hits=N`）、备份、回读验证、回滚方案。
 任何一项缺失，**主命令不会启动**。每次运行产出一份 Markdown 回执：命令、退出码、备份 sha256、命中数、下一步，
 可直接贴进工单或事故复盘。
+Agent 侧配套：[guardrail-kit](https://github.com/wenchvnhao-creator/guardrail-kit)，在 agent 调用工具前拦下危险操作。
 
 ![demo](docs/demo.gif)
 
