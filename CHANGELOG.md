@@ -1,5 +1,14 @@
 # 变更记录
 
+## v0.8.0（2026-12-10）· 数据库适配器：一条 WHERE 生成四件套
+
+- 新增 `receipt adapter postgres|mysql|sqlite --table ... --where ...`：生成
+  `precheck/backup/verify` 的 `.sql` + `.sh`、`rollback.md` 与 README（含完整 `receipt run` 命令）。
+- SQL 放独立文件，不在 shell 里拼字符串（WHERE 里的引号/`$` 不会被解释）；连接信息只走环境变量。
+- 预检严格输出 `hits=N`（配合 `--expect-hits`）；备份为空即失败（对应「没有备份不执行」）。
+- 校验：表名白名单、WHERE 非空；12 条测试（渲染 / CLI / `bash -n` / SQLite 端到端跑通四道门槛）。
+- 测试 326 → 338；版本 0.8.0。
+
 ## v0.7.5（2026-12-10）· 首屏重写 + 诚实边界
 
 - 默认 README 改为英文（中文版 `README.zh-CN.md`），首屏重写：一句话定位、适合/不适合表、30 秒离线 demo、回执样例。

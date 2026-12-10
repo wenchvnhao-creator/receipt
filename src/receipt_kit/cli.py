@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional
 
 from receipt_kit import __version__
 from receipt_kit.adapters import AdapterError, convert as convert_mod
+from receipt_kit.adapters import db as db_adapter
 from receipt_kit.core import classifier
 from receipt_kit.core import gate as gate_mod
 from receipt_kit.core import parser as parser_mod
@@ -377,6 +378,38 @@ def _run_cfg(args):
 
 def _split_command(value):
     return shlex.split(value) if value else None
+
+
+def cmd_adapter(args) -> int:
+    spec = db_adapter.DbAdapterSpec(
+        dialect=args.dialect,
+        table=args.table,
+        where=args.where,
+        after_where=args.after_where or "",
+        out=args.out or "",
+        name=args.name or "",
+    )
+    out = spec.resolved_out()
+    if os.path.exists(out) and not args.force:
+        bad(f"目录已存在：{out}（确认要覆盖请加 --force）")
+        return 2
+    try:
+        files = db_adapter.write(spec)
+    except db_adapter.AdapterError as exc:
+        bad(str(exc))
+        return 2
+    ok(f"已生成数据库适配器（{spec.dialect}）：{out}")
+    for path in files:
+        try:
+            shown = os.path.relpath(path)
+        except ValueError:
+            shown = path
+        print(f"  - {path if shown.startswith('..') else shown}")
+    print()
+    print("下一步：先跑预检拿命中数，再把下面的命令按实际变更改好：")
+    print()
+    print(db_adapter.run_template(spec))
+    return 0
 
 
 def cmd_run(args) -> int:
@@ -1028,6 +1061,18 @@ def build_parser() -> argparse.ArgumentParser:
     sub = subparsers.add_parser("sla", parents=[common], help="按原始时间戳重算首响与闭环（可复核）")
     sub.add_argument("--id", required=True, help="工单号")
     sub.set_defaults(func=cmd_sla)
+
+    sub = subparsers.add_parser(
+        "adapter", parents=[common], help="生成数据库适配脚本（postgres/mysql/sqlite 的预检/备份/回读/回滚）"
+    )
+    sub.add_argument("dialect", choices=list(db_adapter.DIALECTS), help="数据库方言")
+    sub.add_argument("--table", required=True, help="表名（可带 schema，如 public.users）")
+    sub.add_argument("--where", required=True, help="变更前命中条件（SQL WHERE 子句，不带分号）")
+    sub.add_argument("--after-where", dest="after_where", help="变更后回读条件（默认沿用 --where）")
+    sub.add_argument("--out", help="输出目录（默认 .receipt-adapters/<name>）")
+    sub.add_argument("--name", help="适配器名称（默认 方言-表名）")
+    sub.add_argument("--force", action="store_true", help="输出目录已存在时允许覆盖")
+    sub.set_defaults(func=cmd_adapter)
 
     sub = subparsers.add_parser("run", parents=[common], help="危险操作回执：预检→备份→执行→回读（默认干跑）")
     sub.add_argument("--intent", required=True, help="这次变更要做什么（写进回执与台账）")

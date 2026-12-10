@@ -110,6 +110,24 @@ python3 setup.py develop
 
 No installation needed either: `python3 cli.py run ...` is equivalent to `receipt run ...`.
 
+## Adapters: generate the four scripts
+
+Writing precheck / backup / verify / rollback by hand is the main adoption cost. `receipt adapter` generates them for
+PostgreSQL, MySQL and SQLite from one WHERE clause:
+
+```bash
+receipt adapter postgres \
+  --table public.users \
+  --where "status = 'pending'" \
+  --after-where "status = 'migrated'" \
+  --out adapters/users
+```
+
+It writes `precheck.sql`, `backup.sql`, `verify.sql`, `precheck.sh`, `backup.sh`, `verify.sh`, `rollback.md` and a
+README containing the exact `receipt run` command. Credentials stay in environment variables
+(`RECEIPT_PG_DSN`, `RECEIPT_MYSQL_*`, `RECEIPT_SQLITE_DB`); no connection string is written into the repo.
+The generated scripts are templates: review the WHERE clause and expected counts before use.
+
 ## Why not just use an existing change/ticket system?
 
 Approval platforms (Jira, Yearning, Archery, Bytebase, an in-house approval bot) manage the **request**: who asked,
@@ -276,7 +294,8 @@ This is a small, local, single-user tool. Before adopting it, know what it does 
   (an adversary can recompute the whole chain). Hand the tail digest to an external log for real tamper evidence.
 - **Commands run without a shell.** Pipes, globs and redirections do not work; use `bash -c` explicitly.
 - **Single file, single user.** One append-only JSONL, no team view, no central retention policy, no index yet.
-- **Adapters are examples.** You write precheck/backup/verify/rollback; the repo ships SQLite/JSON examples only.
+- **Adapters are templates.** `receipt adapter` generates PostgreSQL/MySQL/SQLite scripts, but you still review them;
+  the repo ships no live database connection of its own.
 - **No two-way ticket integration yet.** Attach the receipt to a ticket by hand.
 
 ## Exit codes
@@ -304,7 +323,7 @@ src/receipt_kit/          the only top-level package installed (no `core` / `rep
 cli.py                    zero-install entry point (3-line shim; `python3 cli.py ...` still works)
 config/                   presets: default.zh-CN.json, sample.cleaning.json, generic.zh-CN.json
 tools/                    release check (private terms + PII), synthetic benchmark (eval.py), MANIFEST generator
-tests/                    326 tests, focused on "refuse when you must" and "catch when you must"
+tests/                    338 tests, focused on "refuse when you must" and "catch when you must"
 examples/                 synthetic demos (state machine, chat logs, risky operation, address-change drill)
 quickstart.sh             one command end-to-end, offline, no dependencies
 ```

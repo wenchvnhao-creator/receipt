@@ -104,6 +104,24 @@ python3 setup.py develop
 
 也可以不安装：`python3 cli.py run ...` 与 `receipt run ...` 完全等价。
 
+## 适配器：生成四件套
+
+四个脚本全要自己写，是采用成本最高的一环。`receipt adapter` 用一条 WHERE 条件为
+PostgreSQL / MySQL / SQLite 生成它们：
+
+```bash
+receipt adapter postgres \
+  --table public.users \
+  --where "status = 'pending'" \
+  --after-where "status = 'migrated'" \
+  --out adapters/users
+```
+
+会生成 `precheck.sql`、`backup.sql`、`verify.sql`、`precheck.sh`、`backup.sh`、`verify.sh`、
+`rollback.md`，以及一份 README（里面是可直接复制修改的 `receipt run` 命令）。连接信息只走环境变量
+（`RECEIPT_PG_DSN`、`RECEIPT_MYSQL_*`、`RECEIPT_SQLITE_DB`），不会写进仓库。
+生成的是**模板**：WHERE 条件与期望行数需要你按实际变更核对。
+
 ## 为什么不直接用现成的变更/工单系统？
 
 审批平台（Jira、Yearning、Archery、Bytebase、自建审批机器人）管的是**申请**：谁提的、谁批的、什么时候执行。它们擅长这个，而且你大概率已经有一套。
@@ -370,7 +388,8 @@ python3 cli.py --config config/sample.cleaning.json config   # 家政保洁派�
   要防篡改需把链尾哈希交给外部日志留档。
 - **命令不经 shell。** 管道、通配符、重定向都不生效；需要时显式 `bash -c`。
 - **单文件、单用户。** 一份只追加 JSONL，没有团队视图、集中保留策略，目前也没有检索命令。
-- **适配器只是示例。** precheck / backup / verify / rollback 由你编写，仓库只提供 SQLite/JSON 示例。
+- **适配器是模板。** `receipt adapter` 会为 PostgreSQL/MySQL/SQLite 生成脚本，但仍需你自己核对；
+  仓库本身不连任何数据库。
 - **还没有和工单系统双向集成。** 回执目前靠人工贴进工单。
 
 ## 退出码
@@ -398,7 +417,7 @@ src/receipt_kit/          安装后唯一的顶级包（不再污染 core / repo
 cli.py                    零安装入口（3 行 shim，保留 `python3 cli.py ...` 用法）
 config/                   口径配置：default.zh-CN.json、sample.cleaning.json、generic.zh-CN.json
 tools/                    发布前自检（客户标识 + PII）、合成语料评测（eval.py）、MANIFEST 生成
-tests/                    326 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出"
+tests/                    338 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出"
 examples/                 合成示例（状态机、聊天记录、危险操作、地址修改演练）
 quickstart.sh             一条命令跑通全链（无网络、无依赖）
 ```
