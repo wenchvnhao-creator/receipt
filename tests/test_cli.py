@@ -476,7 +476,7 @@ class CliTests(unittest.TestCase):
         try:
             sys.argv = ["receipt", "new", "--text", broken]
             _repair_argv()
-            self.assertEqual(sys.argv[2], "合成样本")
+            self.assertEqual(sys.argv[3], "合成样本")
         finally:
             sys.argv = original
 
