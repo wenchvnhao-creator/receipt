@@ -6,6 +6,9 @@
 
 **A CLI that runs risky, one-off changes — SQL updates, migrations, config edits — behind four gates, and leaves a receipt behind.**
 
+**Built for strict change control:** state-owned enterprises, public institutions and large organizations where a change
+needs approval, a backup, verification and an audit trail.
+
 > No backup, no execution. No verification, no completion.
 
 `receipt run` wraps the command that changes data. You also give it the evidence: a read-only precheck with an
@@ -23,9 +26,29 @@ backup sha256, hit count and next steps — ready to attach to a ticket or an in
 |---|---|
 | change production data by hand (SQL, scripts, migrations, config) | ✅ this is for you |
 | want proof of what ran, when, by whom, with which backup | ✅ this is for you |
+| are subject to internal control or audit and must keep change evidence | ✅ this is for you |
 | already use Yearning / Bytebase / Archery for SQL approval | ✅ keep them; use receipt for what they cannot model |
 | want a web UI, multi-user roles, automated approvals | ❌ not this project |
 | need PDF/OCR/entity-name redaction | ❌ out of scope |
+
+## Designed for strict-process organizations
+
+`receipt` is shaped by the way formal change control actually works in large organizations — the change is prepared in
+advance, evidence is checked before execution, and the record must survive an audit.
+
+| What your process requires | What `receipt` provides | What is left behind |
+|---|---|---|
+| Approval before execution | `--gate` + `--approved-by`; execution is a separate explicit `--execute` step | gate and approver are recorded in the receipt and the ledger |
+| A change must not run without a backup | the backup file must exist and be non-empty **before** the command starts | backup path and sha256 in the receipt |
+| Scope must be declared, not implied | `--scope` is mandatory; unset means refused | scope tier in the receipt and the ledger |
+| "It ran" is not completion | `--verify` is mandatory; a non-zero result does not close the ticket | verification result in the receipt |
+| Nothing may be silently edited | append-only JSONL source plus a hash chain | `receipt integrity` and `--digest` for external evidence |
+| Every number must be traceable | provenance from a report number to an event to the original message | `receipt trace` |
+| Evidence must be portable | a single Markdown receipt, or a docx export | receipt / docx, attachable to a ticket or an audit finding |
+| Data must not leave the intranet | local only, no network, zero third-party dependencies | the core layer makes no network calls |
+
+Honest boundaries: this is **not** an approval platform and **not** a sandbox. It is the execution layer that produces
+evidence, and it is designed to sit next to systems such as Yearning/Bytebase and your existing ticket queue.
 
 ## 30 seconds, offline
 
