@@ -453,6 +453,19 @@ class CliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("缺少必要证据", result.stderr)
 
+    def test_output_survives_ascii_locale(self):
+        """CI 上常见 C locale：stdout 编码被强制成 ascii 时中文输出也不能崩。"""
+        env = os.environ.copy()
+        env.update({"LC_ALL": "C", "LANG": "C", "PYTHONUTF8": "0", "PYTHONIOENCODING": "ascii"})
+        result = subprocess.run(
+            [sys.executable, CLI, "new", "--store", self.store, "--config", CONFIG,
+             "--at", "2026-12-09T10:00:00+08:00", "--kind", "inquiry", "--source", "phone",
+             "--text", "合成样本"],
+            cwd=ROOT, capture_output=True, text=True, timeout=60, env=env,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("已建档", result.stdout)
+
     def test_version_flag(self):
         result = run("--version")
         self.assertEqual(result.returncode, 0)

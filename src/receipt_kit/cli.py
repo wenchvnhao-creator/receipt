@@ -1090,7 +1090,17 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _ensure_utf8_output() -> None:
+    """把 stdout/stderr 切到 UTF-8：C locale、管道重定向时不至于中文一打印就崩。"""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):  # 非 TextIOWrapper（如测试替换的流）
+            pass
+
+
 def main(argv: Optional[List[str]] = None) -> int:
+    _ensure_utf8_output()
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
