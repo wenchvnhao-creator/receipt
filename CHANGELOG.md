@@ -1,5 +1,74 @@
 # 变更记录
 
+## v0.7.5（2026-12-10）· 首屏重写 + 诚实边界
+
+- 默认 README 改为英文（中文版 `README.zh-CN.md`），首屏重写：一句话定位、适合/不适合表、30 秒离线 demo、回执样例。
+- 新增「为流程严格、重视审计的组织而设计」：需求 → 机制 → 留下什么证据 对照表。
+- 仓库内行业业务属性全部泛化（示例、表名、编号、commit 信息），新增 `tools/check_history.py` 推送前检查。
+- README 新增「诚实边界」：审批是留痕不是认证、不是沙箱、哈希链无外部锚点、命令不经 shell、单机单文件、适配器仅示例。
+- 修正 PyPI 表述（尚未发布，仅源码安装）与测试数字（326）。
+- 版本 0.7.5。
+
+## v0.7.4（2026-12-10）· 修 Linux 非 UTF-8 locale 下中文参数崩溃
+
+- CI 日志实证：非 UTF-8 locale 下 `sys.argv` 中文被 surrogateescape，写事实源哈希时 `UnicodeEncodeError`。
+- CLI 入口新增 `_repair_argv()`；新增 surrogate 还原单测。版本 0.7.4。
+
+## v0.7.3（2026-12-10）· CI：Python 3.8 改跑 ubuntu-22.04
+
+- `ubuntu-latest` 已切 24.04，setup-python 装不出 3.8；3.8 固定 ubuntu-22.04，关闭 fail-fast。
+
+## v0.7.2（2026-12-10）· 修 C locale 下中文输出崩溃
+
+- workflow 统一 `PYTHONUTF8=1`/`PYTHONIOENCODING=utf-8`；新增 packaging job。
+- CLI 主动把 stdout/stderr 切 UTF-8；新增 ASCII locale 回归测试。
+
+## v0.7.1（2026-12-10）· 补齐 sdist 打包
+
+- 新增 `MANIFEST.in`：sdist 带上 `receipt_kit/config/*.json` 与许可证/文档；补 url/author 元数据。
+- 验收：sdist 装进干净 venv 后 `receipt --version` / `demo` / config 全部正常。
+
+## v0.7.0（2026-12-10）· --expect-hits 真校验
+
+- 声明 `--expect-hits` 后预检必须输出 `hits=N`：读不到拒绝、不等拒绝并带实际值。
+- 回执打印「预检命中：期望 X / 实际 Y」；新增 `integrity --digest`；评测 24 → 26 例。
+- 文档写明哈希链「防误改误删，不防蓄意重写」。
+
+## v0.6.0（2026-12-10）· 包重构：src/receipt_kit
+
+- 四个顶级包（core/report/runner/adapters）收进单一 `receipt_kit`，消除 site-packages 命名空间污染。
+- 配置三级解析（环境变量 → 仓库根 → 包内）；运行期产物默认落在当前目录。
+- 根 `cli.py` 保留为 3 行 shim，`python3 cli.py` 与 quickstart 用法不变。
+
+## v0.5.1（2026-12-09）· 分发名改为 receipt-kit
+
+- PyPI 上 `receipt` 已被占用；`receipt-kit` 可用。命令与品牌不变。
+
+## v0.5.0（2026-12-09）· 写锁 + 哈希链
+
+- 同机多进程写入串行化（fcntl/msvcrt，10s 超时）；每个事件带 prev/h 哈希链。
+- `integrity` 能发现改行/删行；restore 持锁，避免边写边回滚。
+
+## v0.4.0（2026-12-09）· 发布准备
+
+- 评测扩到 24 例（含误伤/边界）；备份目标必须是普通文件；README 徽章、SECURITY、CONTRIBUTING、发布说明。
+
+## v0.3.6（2026-12-09）· 首屏补齐
+
+- 新增「为什么不直接用变更/工单系统」、事实源/视图白话解释、30 秒安装确认、GIF 静态首帧。
+
+## v0.3.5（2026-12-09）· 完整英文 README
+
+- `README.en.md` 全文英文；中英互链；中文版补退出码 3 与测试数。
+
+## v0.3.4（2026-12-09）· 首屏演示
+
+- `docs/demo.gif`（10 秒真实命令演示）+ `receipt --version`；README 首屏加演示图与英文 quick start。
+
+## v0.3.3（2026-12-09）· 自带评测 + CI
+
+- `tools/eval.py`（14 个合成用例，漏拦/误拦统计）；GitHub Actions 矩阵；第三方依赖披露。
+
 ## v0.3.2（2026-12-09）· D-1 归属确认 + 发布自检
 
 - 项目所有人确认三档发布口径：核心代码可发（Apache-2.0）、方法论泛化可发、客户系统细节不得出现；

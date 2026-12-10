@@ -101,8 +101,8 @@ The same facts go into an append-only JSONL source, and the ledger view is regen
 # 30-second install check
 pip install -e . && receipt --version
 
-# published to PyPI as `receipt-kit` (the command stays `receipt`):
-pip install receipt-kit
+# not on PyPI yet (the distribution name reserved for it is `receipt-kit`;
+# once published: pip install receipt-kit, the command stays `receipt`):
 
 # older environments (setuptools < 61 / no wheel):
 python3 setup.py develop
@@ -265,6 +265,20 @@ python3 cli.py --config config/sample.cleaning.json config
 - Release check: `python3 tools/release_check.py . --deny-file <private-terms.txt>` (the term list lives outside
   the repo) must report zero failures.
 
+## Honest boundaries
+
+This is a small, local, single-user tool. Before adopting it, know what it does **not** do:
+
+- **Approval is a record, not authentication.** `--approved-by` is free text; anyone can type any name. If an auditor
+  needs verified approval, the sign-off must come from your identity provider or ticket system.
+- **It is not a sandbox.** It gates execution on evidence; it does not restrict what the command can do.
+- **The hash chain has no external anchor.** It detects accidental edits and deletions, not a deliberate rewrite
+  (an adversary can recompute the whole chain). Hand the tail digest to an external log for real tamper evidence.
+- **Commands run without a shell.** Pipes, globs and redirections do not work; use `bash -c` explicitly.
+- **Single file, single user.** One append-only JSONL, no team view, no central retention policy, no index yet.
+- **Adapters are examples.** You write precheck/backup/verify/rollback; the repo ships SQLite/JSON examples only.
+- **No two-way ticket integration yet.** Attach the receipt to a ticket by hand.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -290,7 +304,7 @@ src/receipt_kit/          the only top-level package installed (no `core` / `rep
 cli.py                    zero-install entry point (3-line shim; `python3 cli.py ...` still works)
 config/                   presets: default.zh-CN.json, sample.cleaning.json, generic.zh-CN.json
 tools/                    release check (private terms + PII), synthetic benchmark (eval.py), MANIFEST generator
-tests/                    321 tests, focused on "refuse when you must" and "catch when you must"
+tests/                    326 tests, focused on "refuse when you must" and "catch when you must"
 examples/                 synthetic demos (state machine, chat logs, risky operation, address-change drill)
 quickstart.sh             one command end-to-end, offline, no dependencies
 ```

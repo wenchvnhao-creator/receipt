@@ -96,8 +96,7 @@ python3 cli.py run \
 # 30 秒确认装上了
 pip install -e . && receipt --version
 
-# 已发布到 PyPI 时的包名是 `receipt-kit`（命令仍是 receipt）：
-pip install receipt-kit
+# 尚未发布到 PyPI（预留分发名 `receipt-kit`；发布后 `pip install receipt-kit`，命令仍是 receipt）：
 
 # 老环境（setuptools < 61 / 无 wheel）：
 python3 setup.py develop
@@ -360,6 +359,20 @@ python3 cli.py --config config/sample.cleaning.json config   # 家政保洁派�
 - 仓库内测试数据**全部合成**，不含任何真实个人信息；合成样本在 `tools/pii-allowlist.txt` 里显式登记。
 - 发布前自检：`python3 tools/release_check.py . --deny-file <客户标识词表>`（词表放仓库外），FAIL 必须为 0。
 
+## 诚实边界
+
+这是一个本地、单用户的小工具。采用前请先知道它**不**做什么：
+
+- **审批是留痕，不是认证。** `--approved-by` 是自由文本，谁都能填任意名字；审计若要求可信批准，
+  必须由你们的身份系统或工单系统给出签名。
+- **不是沙箱。** 它只按证据决定是否放行，不限制命令本身能做什么。
+- **哈希链没有外部锚点。** 能发现误改误删，挡不住蓄意重写（对手可以重算整条链）；
+  要防篡改需把链尾哈希交给外部日志留档。
+- **命令不经 shell。** 管道、通配符、重定向都不生效；需要时显式 `bash -c`。
+- **单文件、单用户。** 一份只追加 JSONL，没有团队视图、集中保留策略，目前也没有检索命令。
+- **适配器只是示例。** precheck / backup / verify / rollback 由你编写，仓库只提供 SQLite/JSON 示例。
+- **还没有和工单系统双向集成。** 回执目前靠人工贴进工单。
+
 ## 退出码
 
 | 码 | 含义 |
@@ -385,7 +398,7 @@ src/receipt_kit/          安装后唯一的顶级包（不再污染 core / repo
 cli.py                    零安装入口（3 行 shim，保留 `python3 cli.py ...` 用法）
 config/                   口径配置：default.zh-CN.json、sample.cleaning.json、generic.zh-CN.json
 tools/                    发布前自检（客户标识 + PII）、合成语料评测（eval.py）、MANIFEST 生成
-tests/                    321 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出"
+tests/                    326 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出"
 examples/                 合成示例（状态机、聊天记录、危险操作、地址修改演练）
 quickstart.sh             一条命令跑通全链（无网络、无依赖）
 ```
