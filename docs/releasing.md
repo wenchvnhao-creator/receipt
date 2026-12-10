@@ -26,6 +26,16 @@ gh repo create receipt --private --source=. --remote=origin --push
 git push origin --tags
 ```
 
+## 1.5 推送前：检查提交信息与内容
+
+```bash
+python3 tools/check_history.py --deny-file ../release-deny.txt   # commit / tag 信息
+python3 tools/release_check.py . --deny-file ../release-deny.txt # 文件内容 + PII
+```
+
+两条都必须 0 命中 / FAIL 0。**已公开仓库上旧的 commit 对象与 Actions 日志无法通过强推清除**：
+推错了敏感信息，最彻底的做法是删除仓库并重建。
+
 ## 2. 确认 CI 跑过
 
 - 打开 `https://github.com/wenchvnhao-creator/receipt/actions`，应看到 `ci` workflow：

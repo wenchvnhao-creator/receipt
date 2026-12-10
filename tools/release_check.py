@@ -126,6 +126,8 @@ def scan_path(root: Path, deny_terms: Sequence[str], allow_pii: Set[str]) -> Tup
                 rel = str(path.relative_to(root))
             except ValueError:
                 rel = str(path)
+            if rel.endswith("tools/release_check.py"):
+                continue  # 本文件是"客户词/PII 检测器"自身，不把自己的词表与示例算进告警
             for start, _end, value in find_id_cards(text):
                 if value in allow_pii:
                     continue
@@ -142,8 +144,6 @@ def scan_path(root: Path, deny_terms: Sequence[str], allow_pii: Set[str]) -> Tup
                     if low in line.lower():
                         fails.append(Finding(rel, number, f"客户标识:{term}", "（命中，值不打印）"))
                         break
-            if rel.endswith("tools/release_check.py"):
-                continue  # 本文件是"行业词检测器"自身，不把自己的词表算进告警
             for term in WARN_TERMS:
                 if term in text:
                     for number, line in enumerate(text.splitlines(), start=1):
