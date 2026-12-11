@@ -44,6 +44,7 @@ from receipt_kit.core.errors import Refused, StoreError
 from receipt_kit.core.redact import RedactError
 from receipt_kit.core.store import Store
 from receipt_kit.report import docx as docx_mod
+from receipt_kit.report import html as html_mod
 from receipt_kit.report import ledger as ledger_mod
 from receipt_kit.report import render as render_mod
 from receipt_kit.report import scan as scan_mod
@@ -283,6 +284,21 @@ def cmd_show(args) -> int:
     store = open_store(args)
     ticket = require_ticket(store, args.id)
     info = schema.describe(cfg, ticket)
+    if getattr(args, "html", False):
+        events = store.read_events()
+        tail = str(events[-1].get("h") or "") if events else ""
+        rendered = html_mod.render_ticket_html(cfg, ticket, info, tail_digest=tail)
+        if getattr(args, "out", None):
+            out_path = os.path.abspath(args.out)
+            parent = os.path.dirname(out_path)
+            if parent:
+                os.makedirs(parent, exist_ok=True)
+            with open(out_path, "w", encoding="utf-8") as handle:
+                handle.write(rendered)
+            ok(f"HTML 回执已生成：{out_path}")
+        else:
+            print(rendered, end="")
+        return 0
     line()
     print(f"工单：{info['ticket']}")
     print(f"状态：{info['status_label']}")
@@ -1242,6 +1258,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub = subparsers.add_parser("show", parents=[common], help="查看工单当前状态与证据")
     sub.add_argument("--id", required=True, help="工单号")
+    sub.add_argument("--html", action="store_true", help="输出自包含单文件 HTML 回执视图")
+    sub.add_argument("--out", help="配合 --html 使用：写入指定 HTML 文件")
     sub.set_defaults(func=cmd_show)
 
     sub = subparsers.add_parser("list", parents=[common], help="列出全部工单")
