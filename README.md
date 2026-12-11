@@ -237,26 +237,10 @@ python3 examples/address-change/seed.py /tmp/demo.db --force
 
 ## Beyond risky operations
 
-The same engine also covers a service ledger — chat logs → tickets → state machine → monthly report:
-
-```bash
-python3 cli.py demo                                   # full state machine + four refusal paths
-python3 cli.py draft --in examples/chat/sample-chat.md # drafts, no writes
-python3 cli.py ingest --in examples/chat/sample-chat.md --source wechat
-python3 cli.py report --month 2026-12 --out report.md # every number cites its events
-python3 cli.py report --month 2026-12 --format docx --out report.docx
-```
-
-Other pieces you can use independently:
-
-- **Redaction with self-proof** — `redact` masks ID cards, phone numbers and an explicit name list; `verify`
-  rescans the product with the source sensitive set (tables and paragraphs counted separately); `scan` is an
-  independent delivery gate with FAIL/WARN tiers and false-positive self-tests.
-- **Provenance** — each report number expands to events, then to the original message timestamp; `trace --seq N`
-  shows the chain, `trace --check` verifies every event can be traced.
-- **docx without dependencies** — `report --format docx` writes OOXML directly with `zipfile` (no `python-docx`);
-  the text is extracted again and re-scanned before the file is written.
-- **Format adapters** — `convert --from csv|jsonl` normalizes exported chat logs into the internal format.
+The same append-only fact source and nine-state engine also cover a full service-ledger workflow: chat log ingestion,
+reversible-check redaction, monthly reports (Markdown / dependency-free docx) and number-to-event provenance.
+To keep this README focused on gating risky changes, those commands are documented in
+[docs/service-ledger.md](docs/service-ledger.md) (all code and tests remain in the repository).
 
 ## The nine-state machine
 
