@@ -1,0 +1,97 @@
+name: "receipt — Gated Change Execution"
+description: "Run a risky command behind four gates (precheck, backup, execute, verify) and leave an audit-ready Markdown receipt."
+branding:
+  icon: "shield"
+  color: "green"
+
+inputs:
+  intent:
+    description: "What this change intends to do"
+    required: true
+  command:
+    description: "Main command to execute (passed after --, executed without shell)"
+    required: true
+  precheck:
+    description: "Read-only precheck command (must print hits=N when expect-hits is set)"
+    required: false
+    default: ""
+  expect-hits:
+    description: "Expected hit count from precheck"
+    required: false
+    default: ""
+  backup:
+    description: "Backup command"
+    required: true
+  backup-to:
+    description: "Backup output file path (must exist and be non-empty)"
+    required: true
+  verify:
+    description: "Read-back verification command (must exit 0)"
+    required: true
+  rollback:
+    description: "Rollback plan recorded in receipt and ledger"
+    required: true
+  scope:
+    description: "Scope tier id (e.g. record-only)"
+    required: false
+    default: "record-only"
+  ticket-id:
+    description: "Optional external ticket id (e.g. JIRA-123)"
+    required: false
+    default: ""
+  by:
+    description: "Operator name (defaults to github.actor)"
+    required: false
+    default: ""
+  execute:
+    description: "Set to 'true' to actually execute; defaults to dry-run ('false')"
+    required: false
+    default: "false"
+  store:
+    description: "Fact source JSONL path"
+    required: false
+    default: "data/receipts.jsonl"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install receipt-kit from action repo
+      shell: bash
+      run: python3 -m pip install --no-deps "${{ github.action_path }}"
+    - name: Run receipt gate
+      shell: bash
+      env:
+        PYTHONUTF8: "1"
+        PYTHONIOENCODING: "utf-8"
+        INPUT_INTENT: ${{ inputs.intent }}
+        INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_PRECHECK: ${{ inputs.precheck }}
+        INPUT_EXPECT_HITS: ${{ inputs.expect-hits }}
+        INPUT_BACKUP: ${{ inputs.backup }}
+        INPUT_BACKUP_TO: ${{ inputs.backup-to }}
+        INPUT_VERIFY: ${{ inputs.verify }}
+        INPUT_ROLLBACK: ${{ inputs.rollback }}
+        INPUT_SCOPE: ${{ inputs.scope }}
+        INPUT_TICKET_ID: ${{ inputs.ticket-id }}
+        INPUT_BY: ${{ inputs.by || github.actor }}
+        INPUT_EXECUTE: ${{ inputs.execute }}
+        INPUT_STORE: ${{ inputs.store }}
+      run: |
+        args=(
+          run
+          --store "$INPUT_STORE"
+          --intent "$INPUT_INTENT"
+          --backup "$INPUT_BACKUP"
+          --backup-to "$INPUT_BACKUP_TO"
+          --verify "$INPUT_VERIFY"
+          --rollback "$INPUT_ROLLBACK"
+          --scope "$INPUT_SCOPE"
+          --by "$INPUT_BY"
+        )
+        [ -n "$INPUT_PRECHECK" ] && args+=(--precheck "$INPUT_PRECHECK")
+        [ -n "$INPUT_EXPECT_HITS" ] && args+=(--expect-hits "$INPUT_EXPECT_HITS")
+        [ -n "$INPUT_TICKET_ID" ] && args+=(--ticket-id "$INPUT_TICKET_ID")
+        [ "$INPUT_EXECUTE" = "true" ] && args+=(--execute)
+        # shellcheck disable=SC2206
+        cmd=($INPUT_COMMAND)
+        receipt "${args[@]}" -- "${cmd[@]}"
