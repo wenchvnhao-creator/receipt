@@ -100,6 +100,13 @@ receipt search --ticket JIRA-123 --json
 ```
 
 同样的内容进入只追加的 JSONL 事实源，台账视图由它一条命令重新生成。
+需要发给同事或审计直接浏览器打开？导出单文件 HTML 回执：
+
+```bash
+receipt show --store data/receipts.jsonl --id T-20261210-001 --html --out receipt.html
+```
+
+CI / 容器 / 审计集成见 `action.yml`（GitHub Action）、`Dockerfile` 与 [docs/compliance-mapping.md](docs/compliance-mapping.md)。
 
 ## 安装
 
@@ -337,7 +344,7 @@ src/receipt_kit/          安装后唯一的顶级包（不再污染 core / repo
 cli.py                    零安装入口（3 行 shim，保留 `python3 cli.py ...` 用法）
 config/                   口径配置：default.zh-CN.json、sample.cleaning.json、generic.zh-CN.json
 tools/                    发布前自检（客户标识 + PII）、合成语料评测（eval.py）、MANIFEST 生成
-tests/                    361 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出"
+tests/                    363 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出"
 examples/                 合成示例（状态机、聊天记录、危险操作、地址修改演练）
 quickstart.sh             一条命令跑通全链（无网络、无依赖）
 ```

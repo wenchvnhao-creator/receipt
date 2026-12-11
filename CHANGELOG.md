@@ -1,5 +1,17 @@
 # 变更记录
 
+## v1.0.0（2026-12-11）· Agent 闭环、HTML 回执与分发就绪
+
+- **叙事减法**：主 README（中英）聚焦核心执行链（`adapter → plan → run → receipt → search → integrity`），
+  服务台账/月报 docx/脱敏详细文档收纳至 `docs/service-ledger.md`（代码与测试完整保留）。
+- **本地只读 MCP（`receipt mcp`）**：纯标准库 JSON-RPC 2.0 stdio，暴露 `receipt_plan`、`receipt_dry_run`、
+  `receipt_search`、`receipt_integrity`，**协议层物理禁止 `--execute`**；配合 `guardrail-kit` 实现
+  *Agent prepares, human executes, receipt proves* 闭环。
+- **单文件 HTML 回执（`receipt show --html [--out FILE]`）**：零依赖、内联样式、防 XSS 转义，支持离线打开与打印 PDF。
+- **分发与合规基础设施**：PyPI Trusted Publishing（`.github/workflows/release.yml`）、复合 GitHub Action（`action.yml`）、
+  `Dockerfile` 与 `docs/compliance-mapping.md`（10 项变更控制与审计要求映射表）。
+- 测试 357 → 363；评测 26/26；版本 1.0.0。
+
 ## v0.9.1（2026-12-10）· 外部锚点
 
 - `receipt integrity --anchor <file>`：把当前链尾哈希追加到仓库外 JSONL（可放另一台机器/审计邮箱），

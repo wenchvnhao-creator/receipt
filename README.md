@@ -105,6 +105,13 @@ Every run writes `receipts/T-<date>-<seq>.md` (labels come from `config/`; the C
 ```
 
 The same facts go into an append-only JSONL source, and the ledger view is regenerated from it with one command.
+Need a browser-ready artifact for a ticket or an auditor? Export a self-contained single-file HTML view:
+
+```bash
+receipt show --store data/receipts.jsonl --id T-20261210-001 --html --out receipt.html
+```
+
+For CI / container / audit integration, see `action.yml` (GitHub Action), `Dockerfile`, and [docs/compliance-mapping.md](docs/compliance-mapping.md).
 
 ## Install
 
@@ -355,7 +362,7 @@ src/receipt_kit/          the only top-level package installed (no `core` / `rep
 cli.py                    zero-install entry point (3-line shim; `python3 cli.py ...` still works)
 config/                   presets: default.zh-CN.json, sample.cleaning.json, generic.zh-CN.json
 tools/                    release check (private terms + PII), synthetic benchmark (eval.py), MANIFEST generator
-tests/                    361 tests, focused on "refuse when you must" and "catch when you must"
+tests/                    363 tests, focused on "refuse when you must" and "catch when you must"
 examples/                 synthetic demos (state machine, chat logs, risky operation, address-change drill)
 quickstart.sh             one command end-to-end, offline, no dependencies
 ```
