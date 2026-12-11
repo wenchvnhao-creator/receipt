@@ -139,6 +139,23 @@ README containing the exact `receipt run` command. Credentials stay in environme
 (`RECEIPT_PG_DSN`, `RECEIPT_MYSQL_*`, `RECEIPT_SQLITE_DB`); no connection string is written into the repo.
 The generated scripts are templates: review the WHERE clause and expected counts before use.
 
+## Agent workflow: local MCP (read-only / dry-run)
+
+> **Agent prepares, human executes, receipt proves.**
+
+`receipt mcp` starts a zero-dependency local MCP stdio server for Claude Code, Cursor, or any MCP client.
+It exposes four tools (`receipt_plan`, `receipt_dry_run`, `receipt_search`, `receipt_integrity`) and **physically
+disables `--execute` at the protocol layer** — the schema has no `execute` parameter, and passing it is rejected
+with `-32602`.
+
+```json
+{ "mcpServers": { "receipt": { "command": "receipt", "args": ["mcp"] } } }
+```
+
+Combined with [guardrail-kit](https://github.com/wenchvnhao-creator/guardrail-kit): the guardrail blocks the agent
+from running raw destructive commands and points it to `receipt_plan` / `receipt_dry_run`; a human reviews the
+plan/receipt and runs `receipt run --execute`.
+
 ## Plan before approval
 
 An approver needs to see *what will change*, not just a command string. `receipt plan` runs only read-only commands and
@@ -338,7 +355,7 @@ src/receipt_kit/          the only top-level package installed (no `core` / `rep
 cli.py                    zero-install entry point (3-line shim; `python3 cli.py ...` still works)
 config/                   presets: default.zh-CN.json, sample.cleaning.json, generic.zh-CN.json
 tools/                    release check (private terms + PII), synthetic benchmark (eval.py), MANIFEST generator
-tests/                    357 tests, focused on "refuse when you must" and "catch when you must"
+tests/                    361 tests, focused on "refuse when you must" and "catch when you must"
 examples/                 synthetic demos (state machine, chat logs, risky operation, address-change drill)
 quickstart.sh             one command end-to-end, offline, no dependencies
 ```

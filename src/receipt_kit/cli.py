@@ -49,6 +49,7 @@ from receipt_kit.report import render as render_mod
 from receipt_kit.report import scan as scan_mod
 from receipt_kit.report import search as search_mod
 from receipt_kit.runner import pipeline as run_pipeline
+from receipt_kit.runner import mcp as mcp_mod
 from receipt_kit.runner import plan as plan_mod
 from receipt_kit.runner.exec import RunnerError
 from receipt_kit.runner.types import RunSpec
@@ -407,6 +408,10 @@ def _run_cfg(args):
 
 def _split_command(value):
     return shlex.split(value) if value else None
+
+
+def cmd_mcp(args) -> int:
+    return mcp_mod.serve()
 
 
 def cmd_plan(args) -> int:
@@ -1144,6 +1149,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub = subparsers.add_parser("sla", parents=[common], help="按原始时间戳重算首响与闭环（可复核）")
     sub.add_argument("--id", required=True, help="工单号")
     sub.set_defaults(func=cmd_sla)
+
+    sub = subparsers.add_parser(
+        "mcp", parents=[common], help="启动本地 MCP stdio 服务器（仅暴露只读与干跑工具，物理禁止 --execute）"
+    )
+    sub.set_defaults(func=cmd_mcp)
 
     sub = subparsers.add_parser(
         "plan", parents=[common], help="生成变更方案：只读预检 + 影响预览（给审批人看，不写事实源）"

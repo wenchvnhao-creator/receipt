@@ -133,6 +133,21 @@ receipt adapter postgres \
 （`RECEIPT_PG_DSN`、`RECEIPT_MYSQL_*`、`RECEIPT_SQLITE_DB`），不会写进仓库。
 生成的是**模板**：WHERE 条件与期望行数需要你按实际变更核对。
 
+## Agent 协同：本地只读 MCP
+
+> **Agent 准备证据，人来扣扳机，回执负责留证。**
+
+`receipt mcp` 启动一个零依赖本地 MCP stdio 服务器，供 Claude Code / Cursor / DSH 等客户端接入。
+只暴露四个工具（`receipt_plan`、`receipt_dry_run`、`receipt_search`、`receipt_integrity`），并**在协议层物理禁止 `--execute`**——
+schema 中没有 `execute` 参数，强行传入直接返回 JSON-RPC `-32602`。
+
+```json
+{ "mcpServers": { "receipt": { "command": "receipt", "args": ["mcp"] } } }
+```
+
+配合 [guardrail-kit](https://github.com/wenchvnhao-creator/guardrail-kit)：门禁拦住 Agent 直接执行高危命令并引导它先跑
+`receipt_plan` / `receipt_dry_run`；人工核对方案与回执后，再在终端加 `--execute` 执行。
+
 ## 审批前先出方案
 
 审批人需要看到「到底会改什么」，而不是一串命令。`receipt plan` 只跑只读命令，生成一份 Markdown 方案：
@@ -322,7 +337,7 @@ src/receipt_kit/          安装后唯一的顶级包（不再污染 core / repo
 cli.py                    零安装入口（3 行 shim，保留 `python3 cli.py ...` 用法）
 config/                   口径配置：default.zh-CN.json、sample.cleaning.json、generic.zh-CN.json
 tools/                    发布前自检（客户标识 + PII）、合成语料评测（eval.py）、MANIFEST 生成
-tests/                    357 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出"
+tests/                    361 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出"
 examples/                 合成示例（状态机、聊天记录、危险操作、地址修改演练）
 quickstart.sh             一条命令跑通全链（无网络、无依赖）
 ```
