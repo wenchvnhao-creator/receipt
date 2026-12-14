@@ -1,5 +1,14 @@
 # 变更记录
 
+## v1.0.1（2026-12-14）· M0：机器可读输出
+
+- `receipt run --json`：输出稳定 JSON 契约（ticket_id/status/exit_code/conclusion/message/receipt_path/
+  backup_sha256/expected_hits/observed_hits/executed/stages），退出码契约不变。
+- `receipt plan --json`：输出 ready/observed_hits/path/command/precheck/preview/rollback 等字段。
+- `receipt show --json`：输出工单状态、证据字段、批准点与完整事件历史（与 `--html` 互斥）。
+- 新增 4 条 JSON 契约测试（严格 `json.loads` 整个 stdout、拒绝场景仍输出 JSON、退出码不变）。
+- 测试 363 → 367；版本 1.0.1。
+
 ## v1.0.0（2026-12-11）· Agent 闭环、HTML 回执与分发就绪
 
 - **叙事减法**：主 README（中英）聚焦核心执行链（`adapter → plan → run → receipt → search → integrity`），

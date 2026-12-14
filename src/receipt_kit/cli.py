@@ -284,6 +284,30 @@ def cmd_show(args) -> int:
     store = open_store(args)
     ticket = require_ticket(store, args.id)
     info = schema.describe(cfg, ticket)
+    if getattr(args, "json", False):
+        if getattr(args, "html", False):
+            bad("--json 与 --html 不能同时使用")
+            return 2
+        payload = {
+            "ticket": info["ticket"],
+            "status": info["status"],
+            "status_label": info["status_label"],
+            "kind_label": info["kind_label"],
+            "source_label": info["source_label"],
+            "scope_label": info["scope_label"],
+            "next_state_label": info["next_state_label"],
+            "fields": [
+                {"label": label, "value": value, "key": key}
+                for label, value, key in info["fields"]
+            ],
+            "gates": [
+                {"gate": gate_id, "label": label, "state": state}
+                for gate_id, label, state in info["gates"]
+            ],
+            "history": list(ticket.history),
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0
     if getattr(args, "html", False):
         events = store.read_events()
         tail = str(events[-1].get("h") or "") if events else ""
@@ -430,6 +454,43 @@ def cmd_mcp(args) -> int:
     return mcp_mod.serve()
 
 
+def _outcome_payload(outcome) -> Dict[str, Any]:
+    """把 RunOutcome 变成稳定的 JSON 契约（网关/脚本消费，不解析终端文本）。"""
+    stages = []
+    for stage in outcome.stages:
+        result = stage.result
+        stages.append(
+            {
+                "key": stage.key,
+                "label": stage.label,
+                "skipped": bool(stage.skipped),
+                "note": stage.note,
+                "exit_code": None if result is None else result.exit_code,
+                "duration_ms": None if result is None else result.duration_ms,
+                "timed_out": None if result is None else bool(result.timed_out),
+                "stdout_path": None if result is None else result.stdout_path,
+                "stderr_path": None if result is None else result.stderr_path,
+            }
+        )
+    return {
+        "ticket_id": outcome.ticket_id,
+        "status": outcome.status,
+        "exit_code": outcome.exit_code,
+        "conclusion": outcome.conclusion,
+        "message": outcome.message,
+        "receipt_path": outcome.receipt_path,
+        "backup_sha256": outcome.backup_sha256,
+        "backup_size": outcome.backup_size,
+        "started_at": outcome.started_at,
+        "finished_at": outcome.finished_at,
+        "events_written": outcome.events_written,
+        "expected_hits": outcome.expected_hits,
+        "observed_hits": outcome.observed_hits,
+        "executed": outcome.status in ("executed", "verified", "ledgered", "closed"),
+        "stages": stages,
+    }
+
+
 def cmd_plan(args) -> int:
     spec = plan_mod.PlanSpec(
         intent=args.intent,
@@ -447,6 +508,25 @@ def cmd_plan(args) -> int:
         out=args.out,
     )
     result = plan_mod.build(spec)
+    if getattr(args, "json", False):
+        payload = {
+            "ok": result.exit_code == plan_mod.EXIT_OK,
+            "ready": result.ready,
+            "exit_code": result.exit_code,
+            "message": result.message,
+            "path": result.path,
+            "intent": args.intent,
+            "scope": args.scope,
+            "ticket_ref": args.ticket_id or "",
+            "expect_hits": args.expect_hits,
+            "observed_hits": result.observed_hits,
+            "command": [item for item in (args.command or []) if item != "--"],
+            "precheck": _split_command(args.precheck),
+            "preview": _split_command(args.preview) if args.preview else None,
+            "rollback": args.rollback,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return result.exit_code
     if result.observed_hits is not None:
         print(f"  预检命中：{result.observed_hits}" + (f"（期望 {args.expect_hits}）" if args.expect_hits is not None else ""))
     if result.exit_code == plan_mod.EXIT_OK:
@@ -549,6 +629,10 @@ def cmd_run(args) -> int:
         log_dir=args.log_dir,
     )
     outcome = run_pipeline.run(spec, cfg, store)
+
+    if getattr(args, "json", False):
+        print(json.dumps(_outcome_payload(outcome), ensure_ascii=False, indent=2))
+        return outcome.exit_code
 
     printer = ok if outcome.exit_code == 0 else bad
     printer(f"{outcome.conclusion}：{outcome.message}")
@@ -1186,6 +1270,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("--timeout", type=int, default=300, help="每个命令的超时秒数")
     sub.add_argument("--cwd", help="命令的工作目录")
     sub.add_argument("--log-dir", dest="log_dir", default="receipts/logs", help="只读命令日志目录")
+    sub.add_argument("--json", action="store_true", help="stdout 输出严格 JSON（给网关/脚本用）")
     sub.add_argument("command", nargs=argparse.REMAINDER, help="在 -- 之后的真正执行命令（只写进方案，不执行）")
     sub.set_defaults(func=cmd_plan)
 
@@ -1236,6 +1321,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("--execute", action="store_true", help="真正执行；不加只做预检+备份（干跑）")
     sub.add_argument("--receipt-dir", dest="receipt_dir", default="receipts", help="回执输出目录")
     sub.add_argument("--log-dir", dest="log_dir", default=os.path.join("receipts", "logs"), help="命令输出日志目录")
+    sub.add_argument("--json", action="store_true", help="stdout 输出严格 JSON（给网关/脚本用，退出码契约不变）")
     sub.add_argument("command", nargs=argparse.REMAINDER, help="在 -- 之后的命令")
     sub.set_defaults(func=cmd_run)
 
@@ -1260,6 +1346,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("--id", required=True, help="工单号")
     sub.add_argument("--html", action="store_true", help="输出自包含单文件 HTML 回执视图")
     sub.add_argument("--out", help="配合 --html 使用：写入指定 HTML 文件")
+    sub.add_argument("--json", action="store_true", help="输出严格 JSON（与 --html 互斥）")
     sub.set_defaults(func=cmd_show)
 
     sub = subparsers.add_parser("list", parents=[common], help="列出全部工单")

@@ -319,6 +319,11 @@ python3 cli.py --config config/sample.cleaning.json config   # 家政保洁派�
   仓库本身不连任何数据库。
 - **只有单向工单关联。** `--ticket-id` 会把工单号写进事实源与回执；状态还不会回流工单系统。
 
+## 机器可读输出
+
+`run`、`plan`、`show` 支持 `--json`：stdout 整体是严格 JSON，退出码契约不变（`0/1/2/3`）。
+这是给 agent-gate 网关消费的接口，不需要解析终端文本。
+
 ## 退出码
 
 | 码 | 含义 |
@@ -344,7 +349,7 @@ src/receipt_kit/          安装后唯一的顶级包（不再污染 core / repo
 cli.py                    零安装入口（3 行 shim，保留 `python3 cli.py ...` 用法）
 config/                   口径配置：default.zh-CN.json、sample.cleaning.json、generic.zh-CN.json
 tools/                    发布前自检（客户标识 + PII）、合成语料评测（eval.py）、MANIFEST 生成
-tests/                    363 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出"
+tests/                    367 条测试，重点是"该拒绝时一定拒绝""该扫出来就一定扫出"
 examples/                 合成示例（状态机、聊天记录、危险操作、地址修改演练）
 quickstart.sh             一条命令跑通全链（无网络、无依赖）
 ```

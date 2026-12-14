@@ -337,6 +337,12 @@ This is a small, local, single-user tool. Before adopting it, know what it does 
 - **One-way ticket link only.** `--ticket-id` records the reference in the fact source and the receipt; ticket
   status is not synced back yet.
 
+## Machine-readable output
+
+`run`, `plan` and `show` accept `--json`: stdout becomes strict JSON (parseable as a whole), while the
+process exit code contract stays the same (`0/1/2/3`). This is what the agent-gateway consumes instead of
+scraping terminal text.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -362,7 +368,7 @@ src/receipt_kit/          the only top-level package installed (no `core` / `rep
 cli.py                    zero-install entry point (3-line shim; `python3 cli.py ...` still works)
 config/                   presets: default.zh-CN.json, sample.cleaning.json, generic.zh-CN.json
 tools/                    release check (private terms + PII), synthetic benchmark (eval.py), MANIFEST generator
-tests/                    363 tests, focused on "refuse when you must" and "catch when you must"
+tests/                    367 tests, focused on "refuse when you must" and "catch when you must"
 examples/                 synthetic demos (state machine, chat logs, risky operation, address-change drill)
 quickstart.sh             one command end-to-end, offline, no dependencies
 ```
